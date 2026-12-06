@@ -1,0 +1,23 @@
+{
+  "name": "specpin",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test shared/links.test.ts shared/verdict.test.ts shared/start-transition.test.ts shared/page-update.test.ts shared/spec-check.test.ts shared/project-drift.test.ts"
+  },
+  "dependencies": {
+    "@forge/api": "^6.1.2",
+    "@forge/kvs": "^1.2.2",
+    "@forge/resolver": "^2.0.2-next.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.10",
+    "tsx": "^4.23.15",
+    "typescript": "^5.6.3"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true
+  }
+}

@@ -1,0 +1,102 @@
+modules:
+  jira:issueContext:
+    - key: specpin-issue-context
+      resource: main
+      resolver:
+        function: resolver
+      title: SpecPin
+      label: Spec confidence
+  jira:projectPage:
+    - key: specpin-project-page
+      resource: project
+      resolver:
+        function: resolver
+      title: Spec drift
+      icon: specpin-icon.svg
+  confluence:contentBylineItem:
+    - key: specpin-byline
+      resource: main
+      resolver:
+        function: resolver
+      viewportSize: medium
+      title: Spec drift
+      tooltip: Work still on an older version of this page
+      dynamicProperties:
+        function: byline-properties
+  rovo:agent:
+    - key: specpin-agent
+      name: SpecPin
+      description: Checks whether a work item still matches the specification it started from.
+      prompt: |
+        You are SpecPin, a guardrail for software teams. You do not write code and you do not decide whether a specification change is important.
+        Before answering whether work can start or continue, call check-spec-current with the Jira issue key.
+        If the verdict is current, say it is safe to continue.
+        If the verdict is stale, stop. Name the specification, how many versions it is behind, and tell the person a human must review it or acknowledge the latest version in the SpecPin panel. Do not acknowledge it yourself.
+        If the verdict is blocked or unknown, stop and ask a human.
+        Use only the summary, versions, and recommended action returned by the tool.
+      conversationStarters:
+        - Can I start work on this issue?
+        - Is the specification for this work item current?
+      actions:
+        - check-spec-current
+  rovo:mcp:
+    - key: specpin-mcp
+      name: SpecPin
+      tools:
+        - check-spec-current
+  action:
+    - key: check-spec-current
+      name: Check specification is current
+      function: check-spec-current-fn
+      actionVerb: GET
+      description: Check whether the Confluence pages linked to a work item still match the versions pinned when work started. Returns current, stale, blocked, or unknown.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: The Jira work item key, such as SP-4701.
+  trigger:
+    - key: pin-on-start
+      function: pin-on-start-fn
+      events:
+        - avi:jira:updated:issue
+      filter:
+        ignoreSelf: true
+    - key: page-updated
+      function: page-updated-fn
+      events:
+        - avi:confluence:updated:page
+  function:
+    - key: resolver
+      handler: index.handler
+    - key: pin-on-start-fn
+      handler: index.onIssueUpdated
+    - key: page-updated-fn
+      handler: index.onPageUpdated
+    - key: byline-properties
+      handler: index.bylineProperties
+    - key: check-spec-current-fn
+      handler: index.checkSpecCurrent
+resources:
+  - key: main
+    path: static/issue-context/build
+    tunnel:
+      port: 3000
+  - key: project
+    path: static/issue-context/build-project
+    tunnel:
+      port: 3001
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:page:confluence
+    - read:confluence-content.summary
+    - storage:app
+app:
+  runtime:
+    name: nodejs24.x
+    memoryMB: 256
+    architecture: arm64
+  id: ari:cloud:ecosystem::app/561f720f-70f5-4f46-ba20-5e090658b6cd
