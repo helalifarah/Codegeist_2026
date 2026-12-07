@@ -37,7 +37,8 @@ modules:
     - key: specpin-agent
       name: SpecPin
       icon: resource:media;specpin-mark.svg
-      description: Checks whether a work item still matches the specification it started from.
+      description: Checks whether a work item still matches the specification it
+        started from.
       prompt: |
         You are SpecPin, a guardrail for software teams. You do not write code and you do not decide whether a specification change is important.
         Before answering whether work can start or continue, call check-spec-current with the Jira issue key.
@@ -61,7 +62,9 @@ modules:
       name: Check specification is current
       function: check-spec-current-fn
       actionVerb: GET
-      description: Check whether the assignee has reviewed the specifications linked to a work item. Returns a structured current, stale, pin_missing, inaccessible, or error status without creating pins or acknowledgements.
+      description: Check whether the assignee has reviewed the specifications linked
+        to a work item. Returns a structured current, stale, pin_missing,
+        inaccessible, or error status without creating pins or acknowledgements.
       inputs:
         issueKey:
           title: Issue key
@@ -114,4 +117,4 @@ app:
     name: nodejs24.x
     memoryMB: 256
     architecture: arm64
-  id: ari:cloud:ecosystem::app/561f720f-70f5-4f46-ba20-5e090658b6cd
+  id: ari:cloud:ecosystem::app/f40bf947-f0e3-48be-9c0b-cba1214e7527

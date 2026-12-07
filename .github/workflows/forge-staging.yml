@@ -13,9 +13,13 @@ concurrency:
   group: forge-staging
   cancel-in-progress: false
 
+env:
+  FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
+  FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
+  FORGE_SITE: ${{ vars.FORGE_SITE }}
+
 jobs:
   validate-and-deploy:
-    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: staging
     steps:
@@ -25,7 +29,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           cache-dependency-path: |
             package-lock.json
@@ -43,20 +47,29 @@ jobs:
       - name: Run tests
         run: npm test
 
-      - name: Typecheck and build UI bundles
+      - name: Build UI bundles
         run: npm run build --prefix static/issue-context
 
       - name: Install Forge CLI
         run: npm install --global @forge/cli@latest
 
-      - name: Validate Forge manifest for staging
-        run: forge lint --environment staging --approve MAJOR_VERSION_RULE
-        env:
-          FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
-          FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
+      - name: Check Forge credentials
+        run: |
+          if [ -z "$FORGE_EMAIL" ] || [ -z "$FORGE_API_TOKEN" ]; then
+            echo "FORGE_EMAIL and FORGE_API_TOKEN must be set as GitHub secrets"
+            exit 1
+          fi
+
+      - name: Validate Forge manifest
+        run: forge lint --non-interactive
 
       - name: Deploy to Forge staging
-        run: forge deploy --non-interactive --environment staging --approve MAJOR_VERSION_RULE
-        env:
-          FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
-          FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
+        run: forge deploy --environment staging --non-interactive
+
+      - name: Install or upgrade on Jira
+        if: ${{ env.FORGE_SITE != '' }}
+        run: forge install --upgrade --environment staging --site "$FORGE_SITE" --product jira --confirm-scopes --non-interactive
+
+      - name: Install or upgrade on Confluence
+        if: ${{ env.FORGE_SITE != '' }}
+        run: forge install --upgrade --environment staging --site "$FORGE_SITE" --product confluence --confirm-scopes --non-interactive
