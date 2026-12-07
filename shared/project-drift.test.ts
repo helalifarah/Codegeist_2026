@@ -22,6 +22,7 @@ function issue(pins: PinRecord[], key = 'SP-1'): ProjectIssueInput {
     key,
     summary: 'Export closed issues',
     assigneeName: 'Ada Lovelace',
+    assigneeAccountId: 'ada-account',
     statusName: 'In Progress',
     pins,
   };
@@ -64,6 +65,73 @@ describe('project drift', () => {
       ],
     });
 
+    it('counts acknowledgement only for the assigned human and keeps changed work visible', () => {
+      const changedAt = '2026-12-01T10:00:00.000Z';
+      const drift = buildProjectDrift({
+        origin: 'https://acme.atlassian.net',
+        issues: [{
+          ...issue([{ ...pin('10', 2, '2026-09-20T00:00:00.000Z'), latestSeenAt: changedAt }]),
+          acknowledgements: [{
+            issueId: '10001',
+            pageId: '10',
+            accountId: 'someone-else',
+            acknowledgedVersion: 4,
+            acknowledgedAt: changedAt,
+          }],
+        }],
+        pages: [{ pageId: '10', result: { ok: true, version: 4, title: 'Release spec' } }],
+      });
+
+      assert.equal(drift.rows.length, 1);
+      assert.equal(drift.rows[0]?.acknowledged, false);
+      assert.equal(drift.rows[0]?.changedAt, changedAt);
+      assert.equal(drift.coverage.awaitingReview, 1);
+      assert.equal(drift.coverage.acknowledged, 0);
+    });
+
+    it('counts the assigned human acknowledgement while preserving the original baseline', () => {
+      const changedAt = '2026-12-01T10:00:00.000Z';
+      const drift = buildProjectDrift({
+        origin: 'https://acme.atlassian.net',
+        issues: [{
+          ...issue([pin('10', 2, '2026-09-20T00:00:00.000Z')]),
+          acknowledgements: [{
+            issueId: '10001',
+            pageId: '10',
+            accountId: 'ada-account',
+            acknowledgedVersion: 4,
+            acknowledgedAt: changedAt,
+          }],
+        }],
+        pages: [{ pageId: '10', result: { ok: true, version: 4, title: 'Release spec' } }],
+      });
+
+      assert.equal(drift.rows[0]?.pinnedVersion, 2);
+      assert.equal(drift.rows[0]?.acknowledged, true);
+      assert.equal(drift.rows[0]?.acknowledgedAt, changedAt);
+      assert.equal(drift.coverage.awaitingReview, 0);
+      assert.equal(drift.coverage.acknowledged, 1);
+    });
+
+    it('separates inaccessible pages from verification errors', () => {
+      const drift = buildProjectDrift({
+        origin: null,
+        issues: [
+          issue([pin('10', 2, '2026-09-20T00:00:00.000Z')]),
+          { ...issue([pin('11', 2, '2026-09-20T00:00:00.000Z')]), id: '10002', key: 'SP-2' },
+        ],
+        pages: [
+          { pageId: '10', result: { ok: false, blocked: true, reason: 'Confluence denied access.' } },
+          { pageId: '11', result: { ok: false, reason: 'Confluence returned 503.' } },
+        ],
+      });
+
+      assert.equal(drift.unreadablePages, 1);
+      assert.equal(drift.verificationUnavailablePages, 1);
+      assert.equal(drift.coverage.blocked, 2);
+      assert.equal(drift.coverage.synced, 0);
+    });
+
     assert.deepEqual(drift.rows.map((row) => row.issueKey), ['SP-1', 'SP-2']);
     assert.equal(drift.rows[0]?.comparisonUrl, null);
   });
@@ -81,15 +149,17 @@ describe('project drift', () => {
     assert.equal(drift.pages[0]?.blocked, 1);
   });
 
-  it('uses the version recorded by the page trigger when the live read fails', () => {
+  it('does not report current state when the live read fails', () => {
     const drift = buildProjectDrift({
       origin: 'https://acme.atlassian.net',
       issues: [issue([pin('10', 2, '2026-09-20T00:00:00.000Z', 5)])],
       pages: [{ pageId: '10', result: { ok: false, reason: 'Confluence returned 503.' } }],
     });
 
-    assert.equal(drift.rows[0]?.currentVersion, 5);
-    assert.equal(drift.rows[0]?.pageTitle, 'Page 10');
+    assert.equal(drift.rows.length, 0);
+    assert.equal(drift.verificationUnavailablePages, 1);
+    assert.equal(drift.coverage.blocked, 1);
+    assert.equal(drift.coverage.synced, 0);
   });
 
   it('counts work with no linked specification separately from work that still matches', () => {
@@ -103,7 +173,15 @@ describe('project drift', () => {
     });
 
     assert.equal(drift.rows.length, 0);
-    assert.deepEqual(drift.coverage, { inProgress: 2, synced: 1, behind: 0, noSpec: 1, blocked: 0 });
+    assert.deepEqual(drift.coverage, {
+      inProgress: 2,
+      synced: 1,
+      behind: 0,
+      acknowledged: 0,
+      awaitingReview: 0,
+      noSpec: 1,
+      blocked: 0,
+    });
     assert.equal(drift.pages[0]?.synced, 1);
     assert.equal(drift.unpinned.length, 1);
     assert.equal(drift.unpinned[0]?.issueKey, 'SP-1');
@@ -137,6 +215,7 @@ describe('project drift', () => {
     assert.equal(modern.truncated, true);
     assert.equal(modern.issues[0]?.summary, 'Export');
     assert.equal(modern.issues[0]?.assigneeName, 'Ada');
+    assert.equal(modern.issues[0]?.assigneeAccountId, null);
 
     const legacy = parseStartedSearch({
       startAt: 0,

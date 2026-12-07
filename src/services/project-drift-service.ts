@@ -1,18 +1,30 @@
 import type { ProjectDriftResponse } from '../../shared/contract';
 import { buildProjectDrift, type ProjectPageRead } from '../../shared/project-drift';
+import { STARTED_STATUS_CATEGORY } from '../../shared/verdict';
 import { fetchPageVersion } from '../confluence/client';
 import { searchStartedIssues } from '../jira/client';
-import { listPinsForIssue } from '../storage/pin-store';
+import { listPinsForIssue, readAcknowledgement, writePageIndex } from '../storage/pin-store';
 
 const ISSUE_BATCH = 8;
 const PAGE_BATCH = 5;
 
 export async function loadProjectDrift(projectKey: string, siteUrl: string | undefined): Promise<ProjectDriftResponse> {
   const search = await searchStartedIssues(projectKey, 'user');
-  const issues = await mapPool(search.issues, ISSUE_BATCH, async (issue) => ({
-    ...issue,
-    pins: await listPinsForIssue(issue.id),
-  }));
+  const issues = await mapPool(search.issues, ISSUE_BATCH, async (issue) => {
+    const pins = await listPinsForIssue(issue.id);
+    await Promise.all(pins.map((pin) => writePageIndex(pin.pageId, {
+      issueId: issue.id,
+      issueKey: issue.key,
+      statusCategory: STARTED_STATUS_CATEGORY,
+    })));
+    const assigneeAccountId = issue.assigneeAccountId ?? undefined;
+    const acknowledgements = assigneeAccountId
+      ? (await Promise.all(pins.map((pin) =>
+        readAcknowledgement(issue.id, pin.pageId, assigneeAccountId))))
+        .filter((record) => record !== null)
+      : [];
+    return { ...issue, pins, acknowledgements };
+  });
   const pageIds = [...new Set(issues.flatMap((issue) => issue.pins.map((pin) => pin.pageId)))];
   const pages = await mapPool(pageIds, PAGE_BATCH, async (pageId): Promise<ProjectPageRead> => ({
     pageId,
@@ -33,6 +45,7 @@ export async function loadProjectDrift(projectKey: string, siteUrl: string | und
     scannedIssues: search.issues.length,
     truncated: search.truncated,
     unreadablePages: drift.unreadablePages,
+    verificationUnavailablePages: drift.verificationUnavailablePages,
   };
 }
 

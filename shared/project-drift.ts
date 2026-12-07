@@ -1,4 +1,11 @@
-import type { PinRecord, ProjectCoverage, ProjectDriftRow, ProjectPageShare, ProjectUnpinnedWork } from './contract';
+import type {
+  PinRecord,
+  ProjectCoverage,
+  ProjectDriftRow,
+  ProjectPageShare,
+  ProjectUnpinnedWork,
+  SpecAcknowledgement,
+} from './contract';
 import { buildCompareUrl } from './links';
 import { observedVersion, specState, versionsBehind, type PageReadResult } from './verdict';
 
@@ -10,11 +17,13 @@ export interface StartedIssue {
   key: string;
   summary: string;
   assigneeName: string | null;
+  assigneeAccountId: string | null;
   statusName: string;
 }
 
 export interface ProjectIssueInput extends StartedIssue {
   pins: PinRecord[];
+  acknowledgements?: SpecAcknowledgement[];
 }
 
 export interface ProjectPageRead {
@@ -44,6 +53,7 @@ export function buildProjectDrift(input: {
   rows: ProjectDriftRow[];
   unpinned: ProjectUnpinnedWork[];
   unreadablePages: number;
+  verificationUnavailablePages: number;
   coverage: ProjectCoverage;
   pages: ProjectPageShare[];
 } {
@@ -51,7 +61,16 @@ export function buildProjectDrift(input: {
   const rows: ProjectDriftRow[] = [];
   const unpinned: ProjectUnpinnedWork[] = [];
   const unreadable = new Set<string>();
-  const coverage: ProjectCoverage = { inProgress: input.issues.length, synced: 0, behind: 0, noSpec: 0, blocked: 0 };
+  const unavailable = new Set<string>();
+  const coverage: ProjectCoverage = {
+    inProgress: input.issues.length,
+    synced: 0,
+    behind: 0,
+    acknowledged: 0,
+    awaitingReview: 0,
+    noSpec: 0,
+    blocked: 0,
+  };
   const shares = new Map<string, ProjectPageShare>();
 
   for (const issue of input.issues) {
@@ -62,11 +81,11 @@ export function buildProjectDrift(input: {
         issueKey: issue.key,
         summary: issue.summary,
         assigneeName: issue.assigneeName,
+        assigneeAccountId: issue.assigneeAccountId,
         statusName: issue.statusName,
       });
       continue;
     }
-    let sawCurrent = false;
     let sawStale = false;
     let sawBlocked = false;
 
@@ -75,7 +94,7 @@ export function buildProjectDrift(input: {
         ok: false as const,
         reason: 'SpecPin could not read this page.',
       };
-      const currentVersion = observedVersion(current, pin);
+      const currentVersion = observedVersion(current);
       const state = specState({
         started: true,
         pinnedVersion: pin.pinnedVersion,
@@ -85,7 +104,14 @@ export function buildProjectDrift(input: {
       const share = pageShare(shares, pin.pageId, title);
 
       if (state === 'unavailable') {
-        unreadable.add(pin.pageId);
+        if (current.ok) {
+          continue;
+        }
+        if (current.blocked) {
+          unreadable.add(pin.pageId);
+        } else {
+          unavailable.add(pin.pageId);
+        }
         sawBlocked = true;
         share.blocked += 1;
         continue;
@@ -93,11 +119,21 @@ export function buildProjectDrift(input: {
       if (state === 'stale' && currentVersion !== null) {
         sawStale = true;
         share.behind += 1;
+        const acknowledgement = issue.acknowledgements?.find((record) =>
+          record.pageId === pin.pageId
+          && record.accountId === issue.assigneeAccountId
+          && record.acknowledgedVersion >= currentVersion);
+        if (acknowledgement) {
+          coverage.acknowledged += 1;
+        } else {
+          coverage.awaitingReview += 1;
+        }
         rows.push({
           issueId: issue.id,
           issueKey: issue.key,
           summary: issue.summary,
           assigneeName: issue.assigneeName,
+          assigneeAccountId: issue.assigneeAccountId,
           statusName: issue.statusName,
           pageId: pin.pageId,
           pageTitle: title,
@@ -108,17 +144,19 @@ export function buildProjectDrift(input: {
             ? buildCompareUrl(input.origin, pin.pageId, pin.pinnedVersion, currentVersion)
             : null,
           pinnedAt: pin.pinnedAt,
+          changedAt: pin.latestSeenAt ?? null,
+          acknowledged: Boolean(acknowledgement),
+          acknowledgedAt: acknowledgement?.acknowledgedAt ?? null,
         });
         continue;
       }
-      sawCurrent = true;
       share.synced += 1;
     }
 
-    if (sawStale) {
-      coverage.behind += 1;
-    } else if (sawBlocked && !sawCurrent) {
+    if (sawBlocked) {
       coverage.blocked += 1;
+    } else if (sawStale) {
+      coverage.behind += 1;
     } else {
       coverage.synced += 1;
     }
@@ -135,7 +173,14 @@ export function buildProjectDrift(input: {
     }
     return left.pageTitle.localeCompare(right.pageTitle);
   });
-  return { rows, unpinned, unreadablePages: unreadable.size, coverage, pages: pageShares };
+  return {
+    rows,
+    unpinned,
+    unreadablePages: unreadable.size,
+    verificationUnavailablePages: unavailable.size,
+    coverage,
+    pages: pageShares,
+  };
 }
 
 function pageShare(shares: Map<string, ProjectPageShare>, pageId: string, title: string): ProjectPageShare {
@@ -160,7 +205,7 @@ function readStartedIssue(value: unknown): StartedIssue[] {
     key?: unknown;
     fields?: {
       summary?: unknown;
-      assignee?: { displayName?: unknown } | null;
+      assignee?: { accountId?: unknown; displayName?: unknown } | null;
       status?: { name?: unknown };
     };
   };
@@ -175,6 +220,9 @@ function readStartedIssue(value: unknown): StartedIssue[] {
     key: issue.key,
     summary: summary.length > 0 ? summary : issue.key,
     assigneeName: typeof assignee === 'string' && assignee.trim().length > 0 ? assignee.trim() : null,
+    assigneeAccountId: typeof issue.fields?.assignee?.accountId === 'string'
+      ? issue.fields.assignee.accountId
+      : null,
     statusName: typeof statusName === 'string' && statusName.trim().length > 0 ? statusName.trim() : 'In Progress',
   }];
 }

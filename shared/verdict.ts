@@ -14,6 +14,10 @@ export interface PageRead {
   ok: true;
   version: number;
   title: string;
+  editorAccountId?: string | null;
+  editorName?: string | null;
+  modifiedAt?: string | null;
+  versionMessage?: string | null;
 }
 
 export interface PageReadFailure {
@@ -34,6 +38,10 @@ export function normalizeStatusCategory(key: string | undefined): StatusCategory
 
 export function isStartedStatus(category: StatusCategoryKey): boolean {
   return category === STARTED_STATUS_CATEGORY;
+}
+
+export function isUnfinishedTrackedStatus(category: StatusCategoryKey): boolean {
+  return category === 'new' || category === STARTED_STATUS_CATEGORY;
 }
 
 export function versionsBehind(pinnedVersion: number | null, currentVersion: number | null): number {
@@ -84,14 +92,11 @@ export function shouldPinOnView(input: {
   return input.started && input.pin === null && input.currentVersion !== null;
 }
 
-export function observedVersion(current: PageReadResult, pin: PinRecord | null): number | null {
+export function observedVersion(current: PageReadResult): number | null {
   if (current.ok) {
     return current.version;
   }
-  if (current.blocked) {
-    return null;
-  }
-  return pin?.latestSeenVersion ?? null;
+  return null;
 }
 
 export function toSpecView(input: {
@@ -99,15 +104,22 @@ export function toSpecView(input: {
   pin: PinRecord | null;
   current: PageReadResult;
   started: boolean;
+  acknowledgement?: { acknowledgedVersion: number; acknowledgedAt: string } | null;
 }): SpecView {
-  const currentVersion = observedVersion(input.current, input.pin);
+  const currentVersion = observedVersion(input.current);
   const pinnedVersion = input.pin?.pinnedVersion ?? null;
-  const state = specState({
+  const baselineState = specState({
     started: input.started,
     pinnedVersion,
     currentVersion,
   });
   const behind = versionsBehind(pinnedVersion, currentVersion);
+  const acknowledged = behind > 0
+    && input.acknowledgement !== null
+    && input.acknowledgement !== undefined
+    && currentVersion !== null
+    && input.acknowledgement.acknowledgedVersion >= currentVersion;
+  const state = baselineState === 'stale' && acknowledged ? 'current' : baselineState;
   const title = input.current.ok && input.current.title.trim().length > 0
     ? input.current.title
     : input.page.title;
@@ -119,12 +131,22 @@ export function toSpecView(input: {
     state,
     pinnedVersion,
     currentVersion,
+    latestSeenVersion: input.pin?.latestSeenVersion ?? null,
     versionsBehind: behind,
+    acknowledgedVersion: input.acknowledgement?.acknowledgedVersion ?? null,
+    acknowledged,
     comparisonUrl: behind > 0
       ? buildCompareUrl(input.page.origin, input.page.pageId, pinnedVersion as number, currentVersion as number)
       : null,
+    editorAccountId: input.current.ok ? input.current.editorAccountId ?? null : null,
+    editorName: input.current.ok ? input.current.editorName ?? null : null,
+    modifiedAt: input.current.ok ? input.current.modifiedAt ?? null : null,
+    versionMessage: input.current.ok ? input.current.versionMessage ?? null : null,
+    unavailableKind: currentVersion === null && !input.current.ok
+      ? input.current.blocked ? 'inaccessible' : 'error'
+      : null,
     unavailableReason: currentVersion === null && !input.current.ok ? input.current.reason : null,
-    acknowledgedAt: input.pin?.acknowledgedAt ?? null,
+    acknowledgedAt: acknowledged ? input.acknowledgement?.acknowledgedAt ?? null : null,
   };
 }
 
@@ -132,11 +154,11 @@ export function overallVerdict(states: readonly SpecState[]): OverallVerdict {
   if (states.length === 0) {
     return 'empty';
   }
-  if (states.some((state) => state === 'stale')) {
-    return 'stale';
-  }
   if (states.some((state) => state === 'unavailable')) {
     return 'unavailable';
+  }
+  if (states.some((state) => state === 'stale')) {
+    return 'stale';
   }
   if (states.every((state) => state === 'not_started')) {
     return 'not_started';
@@ -151,9 +173,21 @@ export function describeVerdict(response: Pick<SpecContextResponse, 'verdict' | 
     case 'not_started':
       return 'Versions are pinned when this work item moves to In Progress.';
     case 'current':
+      {
+        const acknowledgedChanges = response.specs.filter((spec) =>
+          spec.versionsBehind > 0 && spec.acknowledged);
+        if (acknowledgedChanges.length > 0) {
+          const label = acknowledgedChanges.length === 1 ? 'specification' : 'specifications';
+          return `${acknowledgedChanges.length} changed ${label} acknowledged by you. The original starting versions are retained.`;
+        }
+      }
       return 'Linked specifications match the versions this work started from.';
-    case 'unavailable':
-      return 'A linked specification could not be read with your permissions.';
+    case 'unavailable': {
+      const inaccessible = response.specs.some((spec) => spec.unavailableKind === 'inaccessible');
+      return inaccessible
+        ? 'A linked specification is inaccessible. Ask a human to verify it before continuing.'
+        : 'SpecPin could not verify a linked specification. Do not assume it is current.';
+    }
     case 'stale': {
       const stale = response.specs.filter((spec) => spec.state === 'stale');
       const behind = stale.reduce((sum, spec) => sum + spec.versionsBehind, 0);
