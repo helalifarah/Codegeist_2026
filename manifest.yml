@@ -118,3 +118,5 @@ app:
     memoryMB: 256
     architecture: arm64
   id: ari:cloud:ecosystem::app/f40bf947-f0e3-48be-9c0b-cba1214e7527
+  rovo:
+    enabled: true
