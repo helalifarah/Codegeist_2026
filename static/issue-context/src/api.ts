@@ -36,7 +36,18 @@ function isPageDrift(value: unknown): value is PageDriftResponse {
     return false;
   }
   const record = value as Partial<PageDriftResponse>;
-  return typeof record.pageId === 'string' && Array.isArray(record.affected);
+  return typeof record.pageId === 'string'
+    && typeof record.currentVersion === 'number'
+    && (record.editorName === null || typeof record.editorName === 'string')
+    && (record.editorAccountId === null || typeof record.editorAccountId === 'string')
+    && (record.modifiedAt === null || typeof record.modifiedAt === 'string')
+    && (record.versionMessage === null || typeof record.versionMessage === 'string')
+    && Array.isArray(record.affected)
+    && typeof record.affectedCount === 'number'
+    && typeof record.awaitingReviewCount === 'number'
+    && typeof record.acknowledgedCount === 'number'
+    && typeof record.indexScanTruncated === 'boolean'
+    && typeof record.unavailableIssues === 'number';
 }
 
 function isNudge(value: unknown): value is NudgeResponse {
@@ -44,7 +55,10 @@ function isNudge(value: unknown): value is NudgeResponse {
     return false;
   }
   const record = value as Partial<NudgeResponse>;
-  return Array.isArray(record.notified) && Array.isArray(record.skipped) && Array.isArray(record.failures);
+  return Array.isArray(record.notified)
+    && Array.isArray(record.skipped)
+    && Array.isArray(record.alreadyHandled)
+    && Array.isArray(record.failures);
 }
 
 export async function getSpecContext(): Promise<SpecContextResponse> {
@@ -74,10 +88,13 @@ function isProjectDrift(value: unknown): value is ProjectDriftResponse {
     && Array.isArray(record.unpinned)
     && Array.isArray(record.pages)
     && typeof record.scannedIssues === 'number'
+    && typeof record.verificationUnavailablePages === 'number'
     && !!coverage
     && typeof coverage.inProgress === 'number'
     && typeof coverage.synced === 'number'
     && typeof coverage.behind === 'number'
+    && typeof coverage.acknowledged === 'number'
+    && typeof coverage.awaitingReview === 'number'
     && typeof coverage.noSpec === 'number'
     && typeof coverage.blocked === 'number';
 }

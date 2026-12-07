@@ -12,9 +12,9 @@ interface SpecContextPanelProps {
 const VERDICT_LABEL: Record<SpecContextResponse['verdict'], string> = {
   empty: 'No spec',
   current: 'Context current',
-  stale: 'Spec stale',
-  unavailable: 'Spec unavailable',
-  not_started: 'Not started',
+  stale: 'Review required',
+  unavailable: 'Cannot verify',
+  not_started: 'Baseline missing',
 };
 
 export function SpecContextPanel({

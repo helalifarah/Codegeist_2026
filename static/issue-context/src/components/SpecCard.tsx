@@ -27,10 +27,31 @@ export function SpecCard({ spec, pending, onAcknowledge }: SpecCardProps) {
       ) : (
         <p className="spec-meta">{versionLabel(spec)}</p>
       )}
+      {(spec.editorName || spec.editorAccountId || spec.modifiedAt || spec.versionMessage) && (
+        <div className="spec-note">
+          <strong>Latest page update</strong>
+          <p>
+            {spec.editorName
+              ? `Edited by ${spec.editorName}`
+              : spec.editorAccountId
+                ? 'Editor name unavailable'
+                : 'Editor unavailable'}
+            {spec.modifiedAt ? ` · ${formatDateTime(spec.modifiedAt)}` : ''}
+          </p>
+          {spec.versionMessage && <p>{spec.versionMessage}</p>}
+        </div>
+      )}
+      {spec.state === 'unavailable' && spec.latestSeenVersion !== null && (
+        <p className="spec-note">
+          Latest observed v{spec.latestSeenVersion}; the current version could not be verified.
+        </p>
+      )}
       {spec.state === 'stale' && <p className="spec-gap">{behind}</p>}
       {spec.unavailableReason && <p className="spec-note">{spec.unavailableReason}</p>}
-      {spec.acknowledgedAt && spec.state === 'current' && (
-        <p className="spec-note">Latest version acknowledged.</p>
+      {spec.acknowledged && spec.acknowledgedAt && (
+        <p className="spec-note">
+          You acknowledged v{spec.acknowledgedVersion}. The original starting version remains v{spec.pinnedVersion}.
+        </p>
       )}
       {(spec.comparisonUrl || spec.state === 'stale') && (
         <div className="spec-actions">
@@ -41,11 +62,18 @@ export function SpecCard({ spec, pending, onAcknowledge }: SpecCardProps) {
           )}
           {spec.state === 'stale' && (
             <button type="button" disabled={pending} onClick={() => onAcknowledge(spec.pageId)}>
-              {pending ? 'Acknowledging…' : 'Acknowledge latest'}
+              {pending ? 'Saving review…' : "I've reviewed latest"}
             </button>
           )}
         </div>
       )}
     </article>
   );
+}
+
+function formatDateTime(value: string): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? 'date unavailable'
+    : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
 }
