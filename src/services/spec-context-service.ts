@@ -4,10 +4,19 @@ import { extractConfluencePages, type LinkedConfluencePage } from '../../shared/
 import { withSeenVersion } from '../../shared/page-update';
 import { isStartedStatus, overallVerdict, shouldPinOnView, toSpecView } from '../../shared/verdict';
 import type { ProductAuth } from '../auth';
-import { fetchPageVersion } from '../confluence/client';
+import { fetchPageDetails, fetchPageVersion } from '../confluence/client';
 import { SpecPinError } from '../errors';
+import { mirrorPin } from '../jira/bridge';
 import { fetchIssueIdentity, fetchIssueStatus, fetchRemoteLinks } from '../jira/client';
-import { listPinsForPage, readPin, writePin } from '../storage/pin-store';
+import {
+  listPinsForPage,
+  readAcknowledgement,
+  readPin,
+  writePageIndex,
+  writeAcknowledgement,
+  writePinIfMissing,
+  writePin,
+} from '../storage/pin-store';
 
 export interface IssueContext {
   issueId: string;
@@ -19,21 +28,34 @@ export interface IssueContext {
 /**
  * The issue trigger pins when work enters In Progress.
  * Opening the panel still pins a started item that has no pin, which covers a page linked after the start.
- * An existing pin is never moved here. Acknowledgement is the only move.
+ * The starting version is immutable; human acknowledgements are stored separately per user.
  */
-export async function loadSpecContext(issue: IssueContext): Promise<SpecContextResponse> {
+export async function loadSpecContext(
+  issue: IssueContext,
+  options: { pinMissing?: boolean; reconcileIndex?: boolean } = {},
+): Promise<SpecContextResponse> {
+  const pinMissing = options.pinMissing ?? true;
+  const reconcileIndex = options.reconcileIndex ?? true;
   const snapshot = await readWork(issue, 'user');
   const specs = await Promise.all(snapshot.pages.map(async (page) => {
     const [existingPin, current] = await Promise.all([
       readPin(issue.issueId, page.pageId),
-      fetchPageVersion(page.pageId, 'user'),
+      fetchPageDetails(page.pageId, 'user'),
     ]);
     const currentVersion = current.ok ? current.version : null;
-    const pin = shouldPinOnView({ started: snapshot.started, pin: existingPin, currentVersion })
-      ? await createPin(issue, page, currentVersion as number, snapshot.status.category)
-      : existingPin;
+    let pin = existingPin;
+    if (pinMissing && shouldPinOnView({ started: snapshot.started, pin, currentVersion })) {
+      pin = (await createPin(issue, page, currentVersion as number, snapshot.status.category)).pin;
+    } else if (pin && reconcileIndex) {
+      await writePageIndex(page.pageId, indexFor(issue, snapshot.status.category));
+      console.log(`SpecPin reconciled page index for ${issue.issueKey} page ${page.pageId}`);
+    }
 
-    return toSpecView({ page, pin, current, started: snapshot.started });
+    const acknowledgement = await readAcknowledgement(issue.issueId, page.pageId, issue.accountId);
+    if (pin && reconcileIndex) {
+      await mirrorPin(pin, acknowledgement);
+    }
+    return toSpecView({ page, pin, current, started: snapshot.started, acknowledgement });
   }));
 
   return {
@@ -47,14 +69,15 @@ export async function loadSpecContext(issue: IssueContext): Promise<SpecContextR
   };
 }
 
-/** Used by the Rovo agent and the MCP tool. Reads as the invoking user and does not move a pin. */
+/** Used by Rovo and MCP. Reads as the caller, checks the assignee's acknowledgement, and never writes. */
 export async function checkIssueSpec(issueKey: string): Promise<SpecCheckResponse> {
   const identity = await fetchIssueIdentity(issueKey, 'user');
   const context = await loadSpecContext({
     issueId: identity.id,
     issueKey: identity.key,
     projectId: identity.projectId,
-  });
+    accountId: identity.assigneeAccountId,
+  }, { pinMissing: false, reconcileIndex: false });
   return toSpecCheck(context);
 }
 
@@ -64,8 +87,11 @@ export async function checkIssueSpec(issueKey: string): Promise<SpecCheckRespons
  * A page with no pins is ignored.
  */
 export async function recordSeenPageVersion(pageId: string, version: number): Promise<number> {
-  const indexed = await listPinsForPage(pageId);
+  const { pins: indexed, indexScanTruncated } = await listPinsForPage(pageId, { recoverMissingIndex: true });
   if (indexed.length === 0) {
+    if (indexScanTruncated) {
+      console.log(`SpecPin page event page ${pageId} v${version}: no pins found via reverse index, verification incomplete`);
+    }
     return 0;
   }
 
@@ -93,6 +119,8 @@ export async function pinIssueOnStart(issue: IssueContext): Promise<number> {
   const created = await Promise.all(snapshot.pages.map(async (page) => {
     const existing = await readPin(issue.issueId, page.pageId);
     if (existing) {
+      await writePageIndex(page.pageId, indexFor(issue, snapshot.status.category));
+      await mirrorPin(existing);
       return false;
     }
     const current = await fetchPageVersion(page.pageId, 'app');
@@ -100,8 +128,8 @@ export async function pinIssueOnStart(issue: IssueContext): Promise<number> {
       console.log(`SpecPin could not pin ${issue.issueKey} page ${page.pageId}: ${current.reason}`);
       return false;
     }
-    await createPin(issue, page, current.version, snapshot.status.category);
-    return true;
+    const result = await createPin(issue, page, current.version, snapshot.status.category);
+    return result.created;
   }));
 
   return created.filter(Boolean).length;
@@ -117,6 +145,9 @@ export async function acknowledgeSpec(issue: IssueContext, pageId: string): Prom
   if (!page) {
     throw new SpecPinError('That Confluence page is not linked to this work item.');
   }
+  if (!issue.accountId) {
+    throw new SpecPinError('SpecPin could not identify your account to record this acknowledgement.');
+  }
 
   const current = await fetchPageVersion(pageId);
   if (!current.ok) {
@@ -125,25 +156,21 @@ export async function acknowledgeSpec(issue: IssueContext, pageId: string): Prom
 
   const status = await fetchIssueStatus(issue.issueKey);
   const existing = await readPin(issue.issueId, pageId);
+  if (!existing) {
+    throw new SpecPinError('This specification has no pinned starting version to acknowledge.');
+  }
   const acknowledgedAt = new Date().toISOString();
-  const latestSeenVersion = Math.max(current.version, existing?.latestSeenVersion ?? current.version);
-  const next: PinRecord = {
+  const acknowledgement = {
     issueId: issue.issueId,
-    issueKey: issue.issueKey,
     pageId,
-    pinnedVersion: current.version,
-    pinnedAt: existing?.pinnedAt ?? acknowledgedAt,
-    pinnedBy: existing?.pinnedBy ?? issue.accountId ?? 'app',
-    reason: 'acknowledged',
-    acknowledgedBy: issue.accountId,
+    accountId: issue.accountId,
+    acknowledgedVersion: current.version,
     acknowledgedAt,
-    latestSeenVersion,
-    latestSeenAt: latestSeenVersion === existing?.latestSeenVersion && existing.latestSeenAt
-      ? existing.latestSeenAt
-      : acknowledgedAt,
   };
-  await writePin(next, indexFor(issue, status.category));
-  console.log(`SpecPin acknowledged ${issue.issueKey} page ${pageId} at v${current.version}`);
+  await writeAcknowledgement(acknowledgement);
+  await writePageIndex(pageId, indexFor(issue, status.category));
+  await mirrorPin(existing, acknowledgement);
+  console.log(`SpecPin ${issue.issueKey} acknowledgement recorded at v${current.version} for one user`);
 
   return loadSpecContext(issue);
 }
@@ -153,7 +180,7 @@ async function createPin(
   page: LinkedConfluencePage,
   version: number,
   statusCategory: PageIndexRecord['statusCategory'],
-): Promise<PinRecord> {
+): Promise<{ pin: PinRecord; created: boolean }> {
   const pin: PinRecord = {
     issueId: issue.issueId,
     issueKey: issue.issueKey,
@@ -163,9 +190,18 @@ async function createPin(
     pinnedBy: issue.accountId ?? 'app',
     reason: 'started',
   };
-  await writePin(pin, indexFor(issue, statusCategory));
+  const created = await writePinIfMissing(pin, indexFor(issue, statusCategory));
+  if (!created) {
+    const existing = await readPin(issue.issueId, page.pageId);
+    if (!existing) {
+      throw new SpecPinError(`SpecPin could not confirm the starting version for ${issue.issueKey}.`);
+    }
+    await mirrorPin(existing);
+    return { pin: existing, created: false };
+  }
+  await mirrorPin(pin);
   console.log(`SpecPin pinned ${issue.issueKey} page ${page.pageId} at v${version}`);
-  return pin;
+  return { pin, created: true };
 }
 
 async function readWork(issue: IssueContext, auth: ProductAuth) {

@@ -22,6 +22,9 @@ interface JiraStatusBody {
     project?: {
       id?: string;
     };
+    assignee?: {
+      accountId?: string;
+    } | null;
     status?: {
       name?: string;
       statusCategory?: {
@@ -46,11 +49,12 @@ export interface IssueIdentity {
   id: string;
   key: string;
   projectId?: string;
+  assigneeAccountId?: string;
 }
 
 export async function fetchIssueIdentity(issueIdOrKey: string, auth: ProductAuth = 'user'): Promise<IssueIdentity> {
   const response = await jira(auth).requestJira(
-    route`/rest/api/3/issue/${issueIdOrKey}?fields=project`,
+    route`/rest/api/3/issue/${issueIdOrKey}?fields=project,assignee`,
     { headers: { Accept: 'application/json' } },
   );
   if (!response.ok) {
@@ -64,6 +68,7 @@ export async function fetchIssueIdentity(issueIdOrKey: string, auth: ProductAuth
     id: body.id,
     key: body.key,
     ...(body.fields?.project?.id ? { projectId: body.fields.project.id } : {}),
+    ...(body.fields?.assignee?.accountId ? { assigneeAccountId: body.fields.assignee.accountId } : {}),
   };
 }
 
@@ -136,6 +141,7 @@ export async function fetchRemoteLinks(issueIdOrKey: string, auth: ProductAuth =
 export interface IssueBrief {
   key: string;
   summary: string;
+  statusName: string;
   category: StatusCategoryKey;
   assigneeAccountId: string | null;
   assigneeName: string | null;
@@ -150,6 +156,7 @@ interface JiraIssueBriefBody {
       displayName?: string;
     } | null;
     status?: {
+      name?: string;
       statusCategory?: {
         key?: string;
       };
@@ -174,6 +181,7 @@ export async function fetchIssueBrief(issueIdOrKey: string, auth: ProductAuth = 
   return {
     key: body.key ?? issueIdOrKey,
     summary: body.fields?.summary?.trim() || issueIdOrKey,
+    statusName: body.fields?.status?.name ?? 'Unknown',
     category: normalizeStatusCategory(body.fields?.status?.statusCategory?.key),
     assigneeAccountId: assignee?.accountId ?? null,
     assigneeName: assignee?.displayName?.trim() || null,
@@ -181,25 +189,31 @@ export async function fetchIssueBrief(issueIdOrKey: string, auth: ProductAuth = 
 }
 
 export async function notifyAccount(issueKey: string, accountId: string, message: string): Promise<void> {
-  const response = await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}/notify`, {
+  const response = await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}/comment`, {
     method: 'POST',
     headers: {
       Accept: 'application/json',
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      subject: `Specification changed for ${issueKey}`,
-      textBody: message,
-      to: {
-        users: [{ accountId }],
-        reporter: false,
-        assignee: false,
-        watchers: false,
-        voters: false,
+      body: {
+        type: 'doc',
+        version: 1,
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              { type: 'mention', attrs: { id: accountId } },
+              { type: 'text', text: ` ${message}` },
+            ],
+          },
+        ],
       },
     }),
   });
   if (!response.ok) {
+    const detail = (await response.text()).slice(0, 300);
+    console.log(`SpecPin nudge comment on ${issueKey} failed ${response.status}: ${detail}`);
     throw new ProductRequestError(
       response.status,
       'jira',

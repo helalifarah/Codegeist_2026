@@ -20,16 +20,24 @@ export interface PinRecord {
   issueId: string;
   issueKey: string;
   pageId: string;
-  pinnedVersion: number;
+  /** Immutable baseline version captured when this work first started. */
+  readonly pinnedVersion: number;
   pinnedAt: string;
   /** Atlassian account id of the user who caused the pin, or `app` for a trigger. */
   pinnedBy: string;
   reason: PinReason;
-  acknowledgedBy?: string;
-  acknowledgedAt?: string;
   /** Newest version seen by the page-update trigger. The pin itself stays put. */
   latestSeenVersion?: number;
   latestSeenAt?: string;
+}
+
+/** A human's review of one specification for one work item. */
+export interface SpecAcknowledgement {
+  issueId: string;
+  pageId: string;
+  accountId: string;
+  acknowledgedVersion: number;
+  acknowledgedAt: string;
 }
 
 /** Reverse index so a later page-update trigger can find work items without a full scan. */
@@ -47,8 +55,16 @@ export interface SpecView {
   state: SpecState;
   pinnedVersion: number | null;
   currentVersion: number | null;
+  latestSeenVersion: number | null;
   versionsBehind: number;
+  acknowledgedVersion: number | null;
+  acknowledged: boolean;
   comparisonUrl: string | null;
+  editorAccountId: string | null;
+  editorName: string | null;
+  modifiedAt: string | null;
+  versionMessage: string | null;
+  unavailableKind: 'inaccessible' | 'error' | null;
   unavailableReason: string | null;
   acknowledgedAt: string | null;
 }
@@ -68,26 +84,42 @@ export interface AcknowledgePayload {
 }
 
 export interface AffectedWorkItem {
+  issueId: string;
+  pageId: string;
   issueKey: string;
   summary: string;
+  statusName: string;
   assigneeAccountId: string | null;
   assigneeName: string | null;
   pinnedVersion: number;
   currentVersion: number;
   versionsBehind: number;
+  acknowledged: boolean;
+  acknowledgedAt: string | null;
+  changedAt: string | null;
 }
 
 export interface PageDriftResponse {
   pageId: string;
   pageTitle: string;
   currentVersion: number;
+  editorAccountId: string | null;
+  editorName: string | null;
+  modifiedAt: string | null;
+  versionMessage: string | null;
   affected: AffectedWorkItem[];
+  affectedCount: number;
+  awaitingReviewCount: number;
+  acknowledgedCount: number;
   truncated: boolean;
+  unavailableIssues: number;
+  indexScanTruncated: boolean;
 }
 
 export interface NudgeResponse {
   notified: string[];
   skipped: string[];
+  alreadyHandled: string[];
   failures: Array<{ issueKey: string; reason: string }>;
 }
 
@@ -96,6 +128,8 @@ export interface ProjectCoverage {
   inProgress: number;
   synced: number;
   behind: number;
+  acknowledged: number;
+  awaitingReview: number;
   noSpec: number;
   blocked: number;
 }
@@ -109,12 +143,13 @@ export interface ProjectPageShare {
   blocked: number;
 }
 
-/** In-progress work with no Confluence page pinned. */
+/** In-progress work with no saved starting-version baseline. */
 export interface ProjectUnpinnedWork {
   issueId: string;
   issueKey: string;
   summary: string;
   assigneeName: string | null;
+  assigneeAccountId: string | null;
   statusName: string;
 }
 
@@ -124,6 +159,7 @@ export interface ProjectDriftRow {
   issueKey: string;
   summary: string;
   assigneeName: string | null;
+  assigneeAccountId: string | null;
   statusName: string;
   pageId: string;
   pageTitle: string;
@@ -132,6 +168,9 @@ export interface ProjectDriftRow {
   versionsBehind: number;
   comparisonUrl: string | null;
   pinnedAt: string;
+  changedAt: string | null;
+  acknowledged: boolean;
+  acknowledgedAt: string | null;
 }
 
 export interface ProjectDriftResponse {
@@ -143,4 +182,5 @@ export interface ProjectDriftResponse {
   scannedIssues: number;
   truncated: boolean;
   unreadablePages: number;
+  verificationUnavailablePages: number;
 }

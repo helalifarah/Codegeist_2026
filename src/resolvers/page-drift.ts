@@ -1,5 +1,5 @@
 import type { NudgeResponse, PageDriftResponse } from '../../shared/contract';
-import { storedDriftCount, loadPageDrift, nudgeAffected } from '../services/page-drift-service';
+import { loadPageDrift, nudgeAffected } from '../services/page-drift-service';
 import { readContentId, type ForgeRequest } from './request';
 
 export async function getPageDrift(request: ForgeRequest): Promise<PageDriftResponse> {
@@ -12,19 +12,29 @@ export async function nudgePageDrift(request: ForgeRequest): Promise<NudgeRespon
 
 export async function bylineProperties(request: ForgeRequest): Promise<{ title: string; tooltip: string }> {
   try {
-    const behind = await storedDriftCount(readContentId(request));
-    if (behind === 0) {
+    const drift = await loadPageDrift(readContentId(request));
+    const affected = drift.affectedCount;
+    const awaitingReview = drift.awaitingReviewCount;
+    if (drift.unavailableIssues > 0 || drift.indexScanTruncated) {
+      return {
+        title: affected > 0 ? `${affected} behind · verification incomplete` : 'Verification incomplete',
+        tooltip: drift.indexScanTruncated
+          ? 'SpecPin reached its bounded page index scan. Some affected work may not be shown; refresh the Jira project page and reload this page.'
+          : `${drift.unavailableIssues} linked work item(s) could not be verified. Do not assume they are current.`,
+      };
+    }
+    if (affected === 0) {
       return {
         title: 'Spec drift',
-        tooltip: 'No in-progress work is behind this page.',
+        tooltip: 'No unfinished, tracked work is affected by a newer version of this specification.',
       };
     }
     return {
-      title: behind === 1 ? '1 behind' : `${behind} behind`,
-      tooltip: 'Work items still pinned to an older version of this page.',
+      title: `${affected} behind`,
+      tooltip: `${affected} work item(s) are on an older starting version; ${awaitingReview} awaiting review and ${drift.acknowledgedCount} acknowledged by their Jira assignee.`,
     };
   } catch (error) {
     console.log(`SpecPin byline label failed: ${error instanceof Error ? error.message : 'unknown'}`);
-    return { title: 'Spec drift', tooltip: 'Work still on an older version of this page.' };
+    return { title: 'SpecPin unavailable', tooltip: 'Could not verify which work items are affected. Refresh or ask an administrator to check access.' };
   }
 }
