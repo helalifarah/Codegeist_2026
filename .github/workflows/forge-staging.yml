@@ -53,6 +53,9 @@ jobs:
       - name: Install Forge CLI
         run: npm install --global @forge/cli@latest
 
+      - name: Configure Forge CLI
+        run: forge settings set usage-analytics false
+
       - name: Check Forge credentials
         run: |
           if [ -z "$FORGE_EMAIL" ] || [ -z "$FORGE_API_TOKEN" ]; then
