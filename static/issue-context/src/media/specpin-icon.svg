@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="128" height="128" viewBox="0 0 128 128"
+     fill="none" role="img" aria-labelledby="title">
+  <title id="title">SpecPin</title>
+
+  <!-- Specification document -->
+  <path d="M31 12H76L99 35V108C99 113.523 94.523 118 89 118H31
+           C25.477 118 21 113.523 21 108V22C21 16.477 25.477 12 31 12Z"
+        fill="#FFFFFF" stroke="#1868DB" stroke-width="7"
+        stroke-linejoin="round"/>
+  <path d="M76 12V29C76 34.523 80.477 39 86 39H99"
+        fill="#DCEBFF" stroke="#1868DB" stroke-width="6"
+        stroke-linejoin="round"/>
+  <path d="M37 56H69M37 70H62M37 84H56"
+        stroke="#8FADEB" stroke-width="6" stroke-linecap="round"/>
+
+  <!-- Prominent pin -->
+  <path d="M83 69L68 103" stroke="#263B80" stroke-width="8"
+        stroke-linecap="round"/>
+  <path d="M67 99L62 113L74 104"
+        fill="#263B80"/>
+  <path d="M66 42C66 31.507 74.507 23 85 23
+           C95.493 23 104 31.507 104 42
+           C104 51.941 96.369 60.099 86.65 60.93
+           L82 78H70L74.35 60.93
+           C69.4 57.08 66 50.98 66 42Z"
+        fill="#7F2BDA"/>
+  <path d="M66 42C66 31.507 74.507 23 85 23
+           C95.493 23 104 31.507 104 42
+           C104 47.2 99.75 51.4 94.5 51.4H75.5
+           C70.25 51.4 66 47.2 66 42Z"
+        fill="#A855F7"/>
+</svg>

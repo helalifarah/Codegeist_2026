@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="3.2 0.6 21 21.8" fill="none" role="img" aria-label="SpecPin">
+  <defs>
+    <linearGradient id="sp-doc" x1="3" y1="2" x2="17" y2="22" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#357DE8"/>
+      <stop offset="1" stop-color="#6E3FD8"/>
+    </linearGradient>
+    <linearGradient id="sp-pin" x1="14" y1="9" x2="22" y2="19" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#C084FC"/>
+      <stop offset="1" stop-color="#8B3FE0"/>
+    </linearGradient>
+  </defs>
+  <path d="M6 1.5H13.5L19 7V20C19 21.1 18.1 22 17 22H6C4.9 22 4 21.1 4 20V3.5C4 2.4 4.9 1.5 6 1.5Z" fill="url(#sp-doc)"/>
+  <path d="M13.5 1.5V5.5C13.5 6.3 14.2 7 15 7H19L13.5 1.5Z" fill="#FFFFFF" fill-opacity="0.45"/>
+  <path d="M7 11H12M7 14.5H10.5M7 18H9.5" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round"/>
+  <circle cx="17.5" cy="15" r="4.5" fill="url(#sp-pin)" stroke="#FFFFFF" stroke-width="1.5"/>
+  <circle cx="17.5" cy="15" r="1.4" fill="#FFFFFF"/>
+</svg>

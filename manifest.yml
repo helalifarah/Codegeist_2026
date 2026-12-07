@@ -6,34 +6,46 @@ modules:
         function: resolver
       title: SpecPin
       label: Spec confidence
+      icon: resource:media;specpin-mark.svg
   jira:projectPage:
     - key: specpin-project-page
       resource: project
       resolver:
         function: resolver
       title: Spec drift
-      icon: specpin-icon.svg
+      icon: resource:media;specpin-mark.svg
+  jira:entityProperty:
+    - key: specpin-issue-property
+      entityType: issue
+      propertyKey: specpin
+      values:
+        - path: pageIds
+          type: string
+          searchAlias: specpinPageIds
   confluence:contentBylineItem:
     - key: specpin-byline
       resource: main
       resolver:
         function: resolver
-      viewportSize: medium
+      viewportSize: large
       title: Spec drift
       tooltip: Work still on an older version of this page
+      icon: resource:media;specpin-mark.svg
       dynamicProperties:
         function: byline-properties
   rovo:agent:
     - key: specpin-agent
       name: SpecPin
+      icon: resource:media;specpin-mark.svg
       description: Checks whether a work item still matches the specification it started from.
       prompt: |
         You are SpecPin, a guardrail for software teams. You do not write code and you do not decide whether a specification change is important.
         Before answering whether work can start or continue, call check-spec-current with the Jira issue key.
-        If the verdict is current, say it is safe to continue.
-        If the verdict is stale, stop. Name the specification, how many versions it is behind, and tell the person a human must review it or acknowledge the latest version in the SpecPin panel. Do not acknowledge it yourself.
-        If the verdict is blocked or unknown, stop and ask a human.
-        Use only the summary, versions, and recommended action returned by the tool.
+        Use the structured status and per-spec recommendation returned by the tool.
+        If status is current, say it is safe to continue for the assigned person.
+        If status is stale, stop and ask a human to review the comparison and acknowledge the latest version in the issue panel. Never acknowledge it yourself.
+        If status is pin_missing, inaccessible, or error, stop and ask a human. Never assume an inaccessible or unverifiable specification is current.
+        Use only the summary, versions, comparison link, and recommendation returned by the tool.
       conversationStarters:
         - Can I start work on this issue?
         - Is the specification for this work item current?
@@ -49,7 +61,7 @@ modules:
       name: Check specification is current
       function: check-spec-current-fn
       actionVerb: GET
-      description: Check whether the Confluence pages linked to a work item still match the versions pinned when work started. Returns current, stale, blocked, or unknown.
+      description: Check whether the assignee has reviewed the specifications linked to a work item. Returns a structured current, stale, pin_missing, inaccessible, or error status without creating pins or acknowledgements.
       inputs:
         issueKey:
           title: Issue key
@@ -87,12 +99,15 @@ resources:
     path: static/issue-context/build-project
     tunnel:
       port: 3001
+  - key: media
+    path: static/issue-context/src/media
 permissions:
   scopes:
     - read:jira-work
     - write:jira-work
     - read:page:confluence
     - read:confluence-content.summary
+    - read:user:confluence
     - storage:app
 app:
   runtime:
