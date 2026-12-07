@@ -6,14 +6,14 @@ modules:
         function: resolver
       title: SpecPin
       label: Spec confidence
-      icon: resource:media;specpin-mark.svg
+      icon: resource:media;specpin-logo-1.svg
   jira:projectPage:
     - key: specpin-project-page
       resource: project
       resolver:
         function: resolver
       title: Spec drift
-      icon: resource:media;specpin-mark.svg
+      icon: resource:media;specpin-logo-1.svg
   jira:entityProperty:
     - key: specpin-issue-property
       entityType: issue
@@ -30,13 +30,13 @@ modules:
       viewportSize: large
       title: Spec drift
       tooltip: Work still on an older version of this page
-      icon: resource:media;specpin-mark.svg
+      icon: resource:media;specpin-logo-1.svg
       dynamicProperties:
         function: byline-properties
   rovo:agent:
     - key: specpin-agent
       name: SpecPin
-      icon: resource:media;specpin-mark.svg
+      icon: resource:media;specpin-logo-1.svg
       description: Checks whether a work item still matches the specification it
         started from.
       prompt: |
