@@ -5,7 +5,12 @@
   "license": "MIT",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test shared/links.test.ts shared/verdict.test.ts shared/start-transition.test.ts shared/page-update.test.ts shared/spec-check.test.ts shared/project-drift.test.ts"
+    "build:ui": "npm run build --prefix static/issue-context",
+    "build:main": "npm run build:main --prefix static/issue-context",
+    "build:project": "npm run build:project --prefix static/issue-context",
+    "build": "npm run typecheck && npm run build:ui",
+    "verify": "npm run build && npm test && npx forge lint",
+    "test": "tsx --test shared/links.test.ts shared/keys.test.ts shared/verdict.test.ts shared/start-transition.test.ts shared/page-update.test.ts shared/spec-check.test.ts shared/project-drift.test.ts"
   },
   "dependencies": {
     "@forge/api": "^6.1.2",

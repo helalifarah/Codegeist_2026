@@ -1,0 +1,62 @@
+name: Build and deploy Forge app to staging
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: forge-staging
+  cancel-in-progress: false
+
+jobs:
+  validate-and-deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            static/issue-context/package-lock.json
+
+      - name: Install Forge app dependencies
+        run: npm ci
+
+      - name: Install UI dependencies
+        run: npm ci --prefix static/issue-context
+
+      - name: Typecheck backend and shared code
+        run: npm run typecheck
+
+      - name: Run tests
+        run: npm test
+
+      - name: Typecheck and build UI bundles
+        run: npm run build --prefix static/issue-context
+
+      - name: Install Forge CLI
+        run: npm install --global @forge/cli@latest
+
+      - name: Validate Forge manifest for staging
+        run: forge lint --environment staging --approve MAJOR_VERSION_RULE
+        env:
+          FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
+          FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
+
+      - name: Deploy to Forge staging
+        run: forge deploy --non-interactive --environment staging --approve MAJOR_VERSION_RULE
+        env:
+          FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
+          FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}

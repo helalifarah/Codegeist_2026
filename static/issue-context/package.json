@@ -4,7 +4,9 @@
   "version": "0.1.0",
   "scripts": {
     "start": "vite",
-    "build": "tsc --noEmit && vite build && vite build --config vite.project.config.ts",
+    "build": "tsc --noEmit && npm run build:main && npm run build:project",
+    "build:main": "vite build",
+    "build:project": "vite build --config vite.project.config.ts",
     "start:project": "vite --config vite.project.config.ts",
     "typecheck": "tsc --noEmit"
   },
