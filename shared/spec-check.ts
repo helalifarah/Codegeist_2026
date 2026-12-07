@@ -1,21 +1,29 @@
-import type { OverallVerdict, SpecContextResponse, SpecState, SpecView } from './contract';
+import type { SpecContextResponse, SpecView } from './contract';
 import { describeVerdict } from './verdict';
 
 export type AgentVerdict = 'current' | 'stale' | 'blocked' | 'unknown';
-
-export type RecommendedAction = 'continue' | 'review_spec' | 'ask_human' | 'acknowledge_latest';
+export type AgentStatus = 'current' | 'stale' | 'pin_missing' | 'inaccessible' | 'error';
+export type RecommendedAction = 'continue' | 'review_spec' | 'ask_human';
 
 export interface SpecCheckItem {
   pageId: string;
   title: string;
   pinnedVersion: number | null;
   currentVersion: number | null;
+  latestSeenVersion: number | null;
+  changed: boolean;
+  acknowledged: boolean;
   versionsBehind: number;
+  compareUrl: string | null;
+  /** Kept for clients of the first SpecPin action contract. */
   comparisonUrl: string | null;
+  recommendation: RecommendedAction;
+  /** Kept for clients of the first SpecPin action contract. */
   recommendedAction: RecommendedAction;
 }
 
 export interface SpecCheckResponse {
+  status: AgentStatus;
   issueKey: string;
   verdict: AgentVerdict;
   summary: string;
@@ -23,80 +31,104 @@ export interface SpecCheckResponse {
 }
 
 export function toSpecCheck(context: SpecContextResponse): SpecCheckResponse {
-  const verdict = agentVerdict(context.verdict);
+  const status = agentStatus(context);
+  const verdict = legacyVerdict(status);
   return {
+    status,
     issueKey: context.issueKey,
     verdict,
-    summary: agentSummary(verdict, context),
+    summary: agentSummary(status, context),
     specs: context.specs.map(toSpecCheckItem),
   };
 }
 
-export function unknownCheck(issueKey: string, summary: string): SpecCheckResponse {
-  return { issueKey, verdict: 'unknown', summary, specs: [] };
+function agentStatus(context: SpecContextResponse): AgentStatus {
+  if (context.specs.some((spec) => spec.unavailableKind === 'inaccessible')) {
+    return 'inaccessible';
+  }
+  if (context.specs.some((spec) => spec.unavailableKind === 'error')) {
+    return 'error';
+  }
+  if (context.specs.some((spec) => spec.versionsBehind > 0 && !spec.acknowledged)) {
+    return 'stale';
+  }
+  if (!context.started || context.verdict === 'empty'
+    || context.specs.some((spec) => spec.state === 'not_started')) {
+    return 'pin_missing';
+  }
+  return 'current';
 }
 
-function agentVerdict(verdict: OverallVerdict): AgentVerdict {
-  switch (verdict) {
+export function unknownCheck(issueKey: string, summary: string): SpecCheckResponse {
+  return { status: 'error', issueKey, verdict: 'unknown', summary, specs: [] };
+}
+
+function legacyVerdict(status: AgentStatus): AgentVerdict {
+  switch (status) {
     case 'current':
       return 'current';
     case 'stale':
       return 'stale';
-    case 'unavailable':
+    case 'inaccessible':
+    case 'error':
       return 'blocked';
-    case 'empty':
-    case 'not_started':
+    case 'pin_missing':
       return 'unknown';
     default: {
-      const never: never = verdict;
+      const never: never = status;
       return never;
     }
   }
 }
 
-function agentSummary(verdict: AgentVerdict, context: SpecContextResponse): string {
-  switch (verdict) {
+function agentSummary(status: AgentStatus, context: SpecContextResponse): string {
+  switch (status) {
     case 'current':
-      return 'The linked specifications match the pinned versions. It is safe to continue.';
+      return 'The linked specifications match their starting versions, or the assigned person has acknowledged the newer versions. It is safe to continue.';
     case 'stale':
       return `Stop. ${describeVerdict(context)} A human must review the specification before any work continues.`;
-    case 'blocked':
-      return 'Stop. A linked specification could not be read. Ask a human before continuing.';
-    case 'unknown':
-      return context.verdict === 'not_started'
-        ? 'This work has not started, so SpecPin has not pinned a specification version yet.'
-        : 'No Confluence specification is linked to this work item. Ask a human which specification to use.';
+    case 'inaccessible':
+      return 'Stop. A linked specification is inaccessible. Ask a human to verify access before continuing.';
+    case 'error':
+      return 'Stop. SpecPin could not verify the linked specification. Do not assume it is current.';
+    case 'pin_missing':
+      return context.verdict === 'empty'
+        ? 'No Confluence specification is linked to this work item. Ask a human which specification to use.'
+        : 'Work has started but no specification version is pinned. Ask a human to establish the baseline.';
     default: {
-      const never: never = verdict;
+      const never: never = status;
       return never;
     }
   }
 }
 
 function toSpecCheckItem(spec: SpecView): SpecCheckItem {
+  const recommendation = recommendedAction(spec);
   return {
     pageId: spec.pageId,
     title: spec.title,
     pinnedVersion: spec.pinnedVersion,
     currentVersion: spec.currentVersion,
+    latestSeenVersion: spec.latestSeenVersion,
+    changed: spec.versionsBehind > 0
+      || (spec.pinnedVersion !== null
+        && spec.latestSeenVersion !== null
+        && spec.latestSeenVersion > spec.pinnedVersion),
+    acknowledged: spec.acknowledged,
     versionsBehind: spec.versionsBehind,
+    compareUrl: spec.comparisonUrl,
     comparisonUrl: spec.comparisonUrl,
-    recommendedAction: recommendedAction(spec.state),
+    recommendation,
+    recommendedAction: recommendation,
   };
 }
 
-function recommendedAction(state: SpecState): RecommendedAction {
-  switch (state) {
-    case 'current':
-      return 'continue';
-    case 'stale':
-      return 'review_spec';
-    case 'unavailable':
-    case 'not_started':
-      return 'ask_human';
-    default: {
-      const never: never = state;
-      return never;
-    }
+function recommendedAction(spec: SpecView): RecommendedAction {
+  if (spec.unavailableKind || spec.state === 'not_started') {
+    return 'ask_human';
   }
+  if (spec.versionsBehind > 0 && !spec.acknowledged) {
+    return 'review_spec';
+  }
+  return 'continue';
 }
