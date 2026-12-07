@@ -75,4 +75,4 @@ jobs:
 
       - name: Install or upgrade on Confluence
         if: ${{ env.FORGE_SITE != '' }}
-        run: forge install --upgrade --environment staging --site "$FORGE_SITE" --product confluence --confirm-scopes --non-interactive
+        run: forge install --environment staging --site "$FORGE_SITE" --product confluence --confirm-scopes --non-interactive
