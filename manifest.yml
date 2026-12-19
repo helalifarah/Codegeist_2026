@@ -37,7 +37,7 @@ modules:
   rovo:agent:
     - key: specpin-agent
       name: SpecPin
-      icon: resource:media;specpin-logo-1.svg
+      icon: resource:media;specpin-icon.svg
       description: Checks whether a work item still matches the specification it
         started from.
       prompt: |
