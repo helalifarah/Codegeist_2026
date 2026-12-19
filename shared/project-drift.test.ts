@@ -65,7 +65,7 @@ describe('project drift', () => {
       ],
     });
 
-    it('counts acknowledgement only for the assigned human and keeps changed work visible', () => {
+    it('ignores acknowledgements for older versions and counts latest reviews', () => {
       const changedAt = '2026-12-01T10:00:00.000Z';
       const drift = buildProjectDrift({
         origin: 'https://acme.atlassian.net',
@@ -75,7 +75,7 @@ describe('project drift', () => {
             issueId: '10001',
             pageId: '10',
             accountId: 'someone-else',
-            acknowledgedVersion: 4,
+            acknowledgedVersion: 3,
             acknowledgedAt: changedAt,
           }],
         }],
@@ -88,6 +88,7 @@ describe('project drift', () => {
       assert.equal(drift.coverage.awaitingReview, 1);
       assert.equal(drift.coverage.acknowledged, 0);
     });
+
 
     it('counts the assigned human acknowledgement while preserving the original baseline', () => {
       const changedAt = '2026-12-01T10:00:00.000Z';
