@@ -4,12 +4,13 @@ import type { SpecView } from '@shared/contract';
 import { versionLabel } from '@shared/verdict';
 
 interface SpecCardProps {
-  spec: SpecView;
-  pending: boolean;
-  onAcknowledge: (pageId: string) => void;
+    spec: SpecView;
+    pending: boolean;
+    onAcknowledge: (pageId: string) => void;
+    onPinBaseline: (pageId: string) => void;
 }
 
-export function SpecCard({ spec, pending, onAcknowledge }: SpecCardProps) {
+export function SpecCard({ spec, pending, onAcknowledge, onPinBaseline }: SpecCardProps) {
   const bothVersions = spec.pinnedVersion !== null && spec.currentVersion !== null;
   const behind = spec.versionsBehind === 1 ? '1 version behind' : `${spec.versionsBehind} versions behind`;
 
@@ -194,7 +195,7 @@ export function SpecCard({ spec, pending, onAcknowledge }: SpecCardProps) {
         )}
 
           {/* Action buttons */}
-          {(spec.comparisonUrl || spec.state === 'stale') && (
+          {(spec.comparisonUrl || spec.state === 'stale' || (spec.state === 'not_started' && spec.currentVersion !== null)) && (
               <div
                   style={{
                       display: 'flex',
@@ -231,6 +232,32 @@ export function SpecCard({ spec, pending, onAcknowledge }: SpecCardProps) {
                       </a>
                   ) : (
                       <span />
+                  )}
+
+                  {spec.state === 'not_started' && spec.currentVersion !== null && (
+                      <button
+                          type="button"
+                          disabled={pending}
+                          onClick={() => onPinBaseline(spec.pageId)}
+                          style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: '6px',
+                              padding: '6px 12px',
+                              borderRadius: '6px',
+                              border: 'none',
+                              background: 'var(--ds-background-brand-bold, #0C66E4)',
+                              color: 'var(--ds-text-inverse, #FFFFFF)',
+                              fontSize: '13px',
+                              fontWeight: 600,
+                              lineHeight: 1.3,
+                              cursor: pending ? 'default' : 'pointer',
+                              opacity: pending ? 0.75 : 1,
+                          }}
+                      >
+                          <span>{pending ? 'Pinning baseline…' : `Pin baseline v${spec.currentVersion}`}</span>
+                      </button>
                   )}
 
                   {spec.state === 'stale' && (

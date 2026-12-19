@@ -127,3 +127,6 @@ export function errorMessage(error: unknown): string {
   }
   return 'SpecPin could not load specification status.';
 }
+export async function pinBaseline(payload: AcknowledgePayload): Promise<SpecContextResponse> {
+  return readSpecContext(await invoke<SpecContextResponse>('pinBaseline', payload));
+}

@@ -4,7 +4,7 @@ import Spinner from '@atlaskit/spinner';
 import { view } from '@forge/bridge';
 import { useCallback, useEffect, useState } from 'react';
 import type { SpecContextResponse } from '@shared/contract';
-import { acknowledgeLatest, errorMessage, getSpecContext } from './api';
+import { acknowledgeLatest, errorMessage, getSpecContext, pinBaseline } from './api';
 import { SpecContextPanel } from './components/SpecContextPanel';
 
 interface ReadyState {
@@ -60,6 +60,23 @@ export default function App() {
       ));
     }
   }, []);
+  const onPinBaseline = useCallback(async (pageId: string) => {
+    setState((current) => (
+        current.status === 'ready'
+            ? { ...current, pendingPageId: pageId, actionError: null }
+            : current
+    ));
+    try {
+      const context = await pinBaseline({ pageId });
+      setState({ status: 'ready', context, pendingPageId: null, actionError: null });
+    } catch (error) {
+      setState((current) => (
+          current.status === 'ready'
+              ? { ...current, pendingPageId: null, actionError: errorMessage(error) }
+              : { status: 'error', message: errorMessage(error) }
+      ));
+    }
+  }, []);
 
   if (state.status === 'loading') {
     return (
@@ -101,6 +118,7 @@ export default function App() {
           pendingPageId={state.pendingPageId}
           actionError={state.actionError}
           onAcknowledge={(pageId) => void onAcknowledge(pageId)}
+          onPinBaseline={(pageId) => void onPinBaseline(pageId)}
       />
   );
 }

@@ -203,6 +203,30 @@ async function createPin(
   console.log(`SpecPin pinned ${issue.issueKey} page ${page.pageId} at v${version}`);
   return { pin, created: true };
 }
+export async function pinSpecBaseline(issue: IssueContext, pageId: string): Promise<SpecContextResponse> {
+  if (!/^\d+$/.test(pageId)) {
+    throw new SpecPinError('That page id is not valid.');
+  }
+
+  const links = await fetchRemoteLinks(issue.issueKey);
+  const page = extractConfluencePages(links).find((candidate) => candidate.pageId === pageId);
+  if (!page) {
+    throw new SpecPinError('That Confluence page is not linked to this work item.');
+  }
+
+  const current = await fetchPageVersion(pageId);
+  if (!current.ok) {
+    throw new SpecPinError(current.reason);
+  }
+
+  const status = await fetchIssueStatus(issue.issueKey);
+  const existing = await readPin(issue.issueId, pageId);
+  if (!existing) {
+    await createPin(issue, page, current.version, status.category);
+  }
+
+  return loadSpecContext(issue, { pinMissing: true, reconcileIndex: true });
+}
 
 async function readWork(issue: IssueContext, auth: ProductAuth) {
   const [status, links] = await Promise.all([

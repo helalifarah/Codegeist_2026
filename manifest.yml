@@ -51,17 +51,22 @@ modules:
         3. The direct comparison link (compareUrl) so the human can inspect the diff immediately.
         Ask a human to review the diff and click "I've reviewed latest" in the Jira SpecPin panel to acknowledge it. Never acknowledge it yourself.
         If status is pin_missing, inaccessible, or error, stop and ask a human. Never assume an inaccessible or unverifiable specification is current.
+        For project-level questions (such as release readiness or which issues in a project have unreviewed drift), call get-project-drift-summary with the Jira project key and list any unreviewedItems with their version jumps, assignees, and compareUrl links.
         Use only the summary, versions, editor metadata, comparison link, and recommendation returned by the tool.
       conversationStarters:
         - Can I start work on this issue?
         - Is the specification for this work item current?
+        - Which work items in this project have unreviewed spec drift?
       actions:
         - check-spec-current
+        - get-project-drift-summary
+
   rovo:mcp:
     - key: specpin-mcp
       name: SpecPin
       tools:
         - check-spec-current
+        - get-project-drift-summary
   action:
     - key: check-spec-current
       name: Check specification is current
@@ -76,6 +81,19 @@ modules:
           type: string
           required: true
           description: The Jira work item key, such as SP-4701.
+    - key: get-project-drift-summary
+      name: Get project specification drift summary
+      function: project-drift-fn
+      actionVerb: GET
+      description: Read-only audit of specification drift across all in-progress work
+        items in a Jira project. Returns coverage counts, unreviewed spec changes
+        with comparison links, and acknowledged items.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: true
+          description: The Jira project key, such as SP.
   trigger:
     - key: pin-on-start
       function: pin-on-start-fn
@@ -98,6 +116,8 @@ modules:
       handler: index.bylineProperties
     - key: check-spec-current-fn
       handler: index.checkSpecCurrent
+    - key: project-drift-fn
+      handler: index.getProjectDriftSummary
 resources:
   - key: main
     path: static/issue-context/build
