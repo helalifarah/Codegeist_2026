@@ -1,3 +1,7 @@
+import Button from '@atlaskit/button/new';
+import Lozenge from '@atlaskit/lozenge';
+import SectionMessage from '@atlaskit/section-message';
+import Spinner from '@atlaskit/spinner';
 import { router, view } from '@forge/bridge';
 import { useCallback, useEffect, useState } from 'react';
 import type { NudgeResponse, PageDriftResponse } from '@shared/contract';
@@ -14,12 +18,16 @@ interface ReadyState {
 }
 
 type BylineState =
-  | { status: 'loading' }
-  | { status: 'error'; message: string }
-  | ReadyState;
+    | { status: 'loading' }
+    | { status: 'error'; message: string }
+    | ReadyState;
 
 export function BylineApp() {
   const [state, setState] = useState<BylineState>({ status: 'loading' });
+
+  useEffect(() => {
+    void view.theme.enable();
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -46,148 +54,432 @@ export function BylineApp() {
       return;
     }
     setState((current) => (
-      current.status === 'ready' ? { ...current, pending: true, actionError: null, result: null } : current
+        current.status === 'ready' ? { ...current, pending: true, actionError: null, result: null } : current
     ));
     try {
       const result = await nudgePageDrift();
       setState((current) => (
-        current.status === 'ready' ? { ...current, pending: false, result } : current
+          current.status === 'ready' ? { ...current, pending: false, result } : current
       ));
     } catch (error) {
       setState((current) => (
-        current.status === 'ready'
-          ? { ...current, pending: false, actionError: errorMessage(error) }
-          : { status: 'error', message: errorMessage(error) }
+          current.status === 'ready'
+              ? { ...current, pending: false, actionError: errorMessage(error) }
+              : { status: 'error', message: errorMessage(error) }
       ));
     }
   }, [state]);
 
   if (state.status === 'loading') {
-    return <p className="summary">Checking who is behind…</p>;
+    return (
+        <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '10px',
+              padding: '16px',
+              background: 'transparent',
+              color: 'var(--ds-text-subtle, #626F86)',
+              fontSize: '13px',
+            }}
+        >
+          <Spinner size="small" label="Checking affected work" />
+          <span>Checking who is behind…</span>
+        </div>
+    );
   }
+
   if (state.status === 'error') {
     return (
-      <section className="panel">
-        <p className="error">{state.message}</p>
-        <button type="button" onClick={() => void load()}>Try again</button>
-      </section>
+        <section style={{ padding: '14px 16px', background: 'transparent' }}>
+          <SectionMessage appearance="error">
+            <p>{state.message}</p>
+          </SectionMessage>
+          <div style={{ marginTop: '10px' }}>
+            <Button appearance="default" onClick={() => void load()}>
+              Try again
+            </Button>
+          </div>
+        </section>
     );
   }
 
   const unacknowledged = state.drift.affected.filter((item) => !item.acknowledged);
   const assigned = unacknowledged.filter((item) => item.assigneeAccountId).length;
   const affectedCount = state.drift.affectedCount;
+  const incomplete = state.drift.unavailableIssues > 0 || state.drift.indexScanTruncated;
+
   return (
-    <section className="panel">
-      <header className="panel-header">
-        <div>
-          <p className="eyebrow">SpecPin</p>
-          <h2>
-            {state.drift.unavailableIssues > 0 || state.drift.indexScanTruncated
-              ? 'Drift verification incomplete'
-              : affectedCount === 0
-                ? 'No unfinished tracked work is behind'
-                : `${affectedCount} ${affectedCount === 1 ? 'work item' : 'work items'} behind`}
-          </h2>
-        </div>
-      </header>
-      <p className="summary">
-        {state.drift.pageTitle} is at v{state.drift.currentVersion}. This page is checked against the baseline each work item started from.
-      </p>
-      <div className="drift-summary" aria-label="Affected work summary">
-        <strong>{affectedCount} behind</strong>
-        <span>{state.drift.awaitingReviewCount} awaiting review</span>
-        <span>{state.drift.acknowledgedCount} acknowledged</span>
-        {state.drift.unavailableIssues > 0 && (
-          <span>{state.drift.unavailableIssues} unverified</span>
-        )}
-      </div>
-      {state.drift.indexScanTruncated && (
-        <p className="error">
-          The bounded page index scan reached its limit. Some affected work may not be shown. Refresh the Jira project page, then reload this page to complete verification.
-        </p>
-      )}
-      {(state.drift.editorName || state.drift.editorAccountId || state.drift.modifiedAt || state.drift.versionMessage) && (
-        <div className="spec-note">
-          <strong>Latest page update</strong>
-          <p>
-            v{state.drift.currentVersion}
-            {' · '}
-            {state.drift.editorName
-              ? `Page editor: ${state.drift.editorName}`
-              : state.drift.editorAccountId
-                ? 'Page editor name unavailable'
-                : 'Page editor unavailable'}
-            {state.drift.modifiedAt ? ` · ${formatDateTime(state.drift.modifiedAt)}` : ''}
-          </p>
-          {state.drift.versionMessage && <p>{state.drift.versionMessage}</p>}
-        </div>
-      )}
-      {state.drift.truncated && <p className="spec-note">Showing the first {state.drift.affected.length} work items.</p>}
-      {state.drift.unavailableIssues > 0 && (
-        <p className="error">
-          Could not verify {state.drift.unavailableIssues} linked work item(s); no current-state claim is made for them.
-        </p>
-      )}
-      {state.drift.affected.map((item) => {
-        const comparison = compareUrl(state.siteUrl, item.pageId, item.pinnedVersion, item.currentVersion);
-        return (
-          <article className="spec spec-stale" key={item.issueKey}>
-            <div className="spec-heading">
-              <button
-                className="link-button"
-                type="button"
-                onClick={() => void router.navigate(`${state.siteUrl}/browse/${item.issueKey}`)}
-              >
-                {item.issueKey}
-              </button>
-              <span className="badge badge-stale">
-                v{item.pinnedVersion} → v{item.currentVersion}
-              </span>
+      <section
+          style={{
+            padding: '14px 16px 18px',
+            background: 'transparent',
+            color: 'var(--ds-text, inherit)',
+          }}
+      >
+        {/* Header */}
+        <header
+            style={{
+              display: 'flex',
+              alignItems: 'flex-start',
+              justifyContent: 'space-between',
+              gap: '10px',
+              flexWrap: 'wrap',
+            }}
+        >
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <span
+                style={{
+                  fontSize: '11px',
+                  fontWeight: 700,
+                  letterSpacing: '0.05em',
+                  textTransform: 'uppercase',
+                  color: 'var(--ds-text-subtlest, #626F86)',
+                }}
+            >
+              SpecPin
+            </span>
+              <Lozenge appearance="inprogress">v{state.drift.currentVersion}</Lozenge>
             </div>
-            <p className="spec-meta">{item.summary}</p>
-            <p className="spec-note">
-              {item.statusName} · Assigned to {item.assigneeName ?? 'Unassigned'} · {item.acknowledged ? 'Acknowledged' : 'Not acknowledged'}
-              {item.changedAt ? ` · Change detected ${formatSince(item.changedAt)}` : ''}
-            </p>
-            {comparison && (
-              <div className="spec-actions">
-                <a className="text-action" href={comparison} target="_blank" rel="noopener noreferrer">
-                  Compare versions
-                </a>
-              </div>
-            )}
-          </article>
-        );
-      })}
-      {state.actionError && <p className="error">{state.actionError}</p>}
-      {state.result && <NudgeResult result={state.result} />}
-      {unacknowledged.length > 0 && (
-        <div className="spec-actions">
-          <button type="button" disabled={state.pending || assigned === 0} onClick={() => void onNudge()}>
-            {state.pending ? 'Notifying…' : 'Notify affected people'}
-          </button>
-          {assigned === 0 && <p className="spec-note">Only confirmed, unacknowledged Jira assignees can be notified.</p>}
+            <h2 style={{ margin: '4px 0 0', fontSize: '16px', fontWeight: 600 }}>
+              {incomplete
+                  ? 'Drift verification incomplete'
+                  : affectedCount === 0
+                      ? 'All linked work is up to date'
+                      : `${affectedCount} ${affectedCount === 1 ? 'work item' : 'work items'} behind`}
+            </h2>
+          </div>
+
+          {affectedCount > 0 && (
+              <Lozenge appearance={unacknowledged.length > 0 ? 'moved' : 'success'} isBold>
+                {unacknowledged.length > 0
+                    ? `${unacknowledged.length} awaiting review`
+                    : 'All reviewed'}
+              </Lozenge>
+          )}
+        </header>
+
+        <p style={{ margin: '6px 0 0', fontSize: '13px', color: 'var(--ds-text-subtle, #626F86)' }}>
+          <strong>{state.drift.pageTitle}</strong> is checked against the baseline each Jira work item started from.
+        </p>
+
+        {/* Summary Strip */}
+        <div
+            aria-label="Affected work summary"
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              gap: '8px 14px',
+              marginTop: '10px',
+              padding: '8px 12px',
+              borderRadius: '6px',
+              background: 'var(--ds-background-neutral, rgba(133, 144, 162, 0.1))',
+              border: '1px solid var(--ds-border, rgba(133, 144, 162, 0.2))',
+              fontSize: '12px',
+            }}
+        >
+        <span style={{ fontWeight: 600, color: 'var(--ds-text-warning, #E56910)' }}>
+          {affectedCount} behind
+        </span>
+          <span style={{ color: 'var(--ds-text-subtle, #626F86)' }}>
+          {state.drift.awaitingReviewCount} awaiting review
+        </span>
+          <span style={{ color: 'var(--ds-text-success, #22A06B)', fontWeight: 500 }}>
+          {state.drift.acknowledgedCount} acknowledged
+        </span>
+          {state.drift.unavailableIssues > 0 && (
+              <span style={{ color: 'var(--ds-text-danger, #C9372C)' }}>
+            {state.drift.unavailableIssues} unverified
+          </span>
+          )}
         </div>
-      )}
-    </section>
+
+        {state.drift.indexScanTruncated && (
+            <div style={{ marginTop: '10px' }}>
+              <SectionMessage appearance="warning">
+                <p>
+                  The bounded page index scan reached its limit. Some affected work may not be shown—refresh the Jira project page, then reload here.
+                </p>
+              </SectionMessage>
+            </div>
+        )}
+
+        {/* Latest Page Update Box */}
+        {(state.drift.editorName || state.drift.editorAccountId || state.drift.modifiedAt || state.drift.versionMessage) && (
+            <div
+                style={{
+                  marginTop: '10px',
+                  padding: '8px 12px',
+                  borderRadius: '6px',
+                  background: 'var(--ds-background-neutral-subtle, rgba(133, 144, 162, 0.06))',
+                  border: '1px solid var(--ds-border, rgba(133, 144, 162, 0.18))',
+                  fontSize: '12px',
+                }}
+            >
+              <div style={{ fontWeight: 600, marginBottom: '2px' }}>Latest page update</div>
+              <div style={{ color: 'var(--ds-text-subtle, #626F86)' }}>
+                v{state.drift.currentVersion}
+                {' · '}
+                {state.drift.editorName
+                    ? `Edited by ${state.drift.editorName}`
+                    : state.drift.editorAccountId
+                        ? 'Page editor name unavailable'
+                        : 'Page editor unavailable'}
+                {state.drift.modifiedAt ? ` · ${formatDateTime(state.drift.modifiedAt)}` : ''}
+              </div>
+              {state.drift.versionMessage && (
+                  <div style={{ marginTop: '3px', fontStyle: 'italic', color: 'var(--ds-text-subtle, #626F86)' }}>
+                    “{state.drift.versionMessage}”
+                  </div>
+              )}
+            </div>
+        )}
+
+        {state.drift.truncated && (
+            <p style={{ margin: '8px 0 0', fontSize: '12px', color: 'var(--ds-text-subtlest, #8590A2)' }}>
+              Showing the first {state.drift.affected.length} work items.
+            </p>
+        )}
+
+        {state.drift.unavailableIssues > 0 && (
+            <div style={{ marginTop: '10px' }}>
+              <SectionMessage appearance="error">
+                <p>
+                  Could not verify {state.drift.unavailableIssues} linked work item(s); no current-state claim is made for them.
+                </p>
+              </SectionMessage>
+            </div>
+        )}
+        {/* Affected Work Cards */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '12px' }}>
+          {state.drift.affected.map((item) => {
+            const comparison = compareUrl(state.siteUrl, item.pageId, item.pinnedVersion, item.currentVersion);
+            const issueUrl = `${state.siteUrl}/browse/${item.issueKey}`;
+
+            const accentBorder = item.acknowledged
+                ? 'var(--ds-border-success, #22A06B)'
+                : 'var(--ds-border-warning, #E56910)';
+
+            const cardSurface = item.acknowledged
+                ? 'var(--ds-background-success, rgba(34, 160, 107, 0.07))'
+                : 'var(--ds-background-warning, rgba(229, 105, 16, 0.07))';
+
+            return (
+                <article
+                    key={item.issueKey}
+                    style={{
+                      background: cardSurface,
+                      border: '1px solid var(--ds-border, rgba(133, 144, 162, 0.25))',
+                      borderLeft: `4px solid ${accentBorder}`,
+                      borderRadius: '8px',
+                      padding: '10px 12px',
+                    }}
+                >
+                  <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '8px',
+                        flexWrap: 'wrap',
+                      }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      <a
+                          href={issueUrl}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            void router.open(issueUrl);
+                          }}
+                          style={{
+                            fontWeight: 600,
+                            fontSize: '13px',
+                            color: 'var(--ds-link, #0C66E4)',
+                            textDecoration: 'none',
+                          }}
+                      >
+                        {item.issueKey}
+                      </a>
+                      <Lozenge appearance="inprogress">{item.statusName}</Lozenge>
+                    </div>
+
+                    <Lozenge appearance={item.acknowledged ? 'success' : 'moved'} isBold>
+                      v{item.pinnedVersion} → v{item.currentVersion}
+                    </Lozenge>
+                  </div>
+
+                  <p style={{ margin: '6px 0 0', fontSize: '13px', fontWeight: 500 }}>
+                    {item.summary}
+                  </p>
+
+                  <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        flexWrap: 'wrap',
+                        gap: '8px',
+                        marginTop: '8px',
+                        paddingTop: '8px',
+                        borderTop: '1px solid var(--ds-border, rgba(133, 144, 162, 0.18))',
+                        fontSize: '12px',
+                      }}
+                  >
+                    <div style={{ color: 'var(--ds-text-subtle, #626F86)' }}>
+                      <span>{item.assigneeName ?? 'Unassigned'}</span>
+                      <span aria-hidden="true"> · </span>
+                      {item.acknowledged ? (
+                          <span style={{ color: 'var(--ds-text-success, #22A06B)', fontWeight: 600 }}>
+                      ✓ Acknowledged
+                    </span>
+                      ) : (
+                          <span style={{ color: 'var(--ds-text-warning, #E56910)', fontWeight: 600 }}>
+                      Awaiting review
+                    </span>
+                      )}
+                      {item.changedAt ? ` · ${formatSince(item.changedAt)}` : ''}
+                    </div>
+
+                    {comparison && (
+                        <a
+                            href={comparison}
+                            onClick={(e) => {
+                              e.preventDefault();
+                              void router.open(comparison);
+                            }}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '3px',
+                              fontSize: '12px',
+                              fontWeight: 500,
+                              color: 'var(--ds-link, #0C66E4)',
+                              textDecoration: 'none',
+                            }}
+                        >
+                          <span>Compare versions</span>
+                          <span aria-hidden="true" style={{ fontSize: '11px' }}>↗</span>
+                        </a>
+                    )}
+                  </div>
+                </article>
+            );
+          })}
+        </div>
+
+        {state.actionError && (
+            <div style={{ marginTop: '12px' }}>
+              <SectionMessage appearance="error">
+                <p>{state.actionError}</p>
+              </SectionMessage>
+            </div>
+        )}
+
+        {state.result && <NudgeResult result={state.result} />}
+
+          {/* Notify Action Bar */}
+          {unacknowledged.length > 0 && (
+              <div
+                  style={{
+                      marginTop: '14px',
+                      paddingTop: '12px',
+                      borderTop: '1px solid var(--ds-border, rgba(133, 144, 162, 0.2))',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      flexWrap: 'wrap',
+                      gap: '10px',
+                  }}
+              >
+          <span
+              style={{
+                  fontSize: '12px',
+                  color: 'var(--ds-text-subtle, #626F86)',
+                  flex: '1 1 180px',
+              }}
+          >
+            {assigned === 0
+                ? 'Only confirmed, unacknowledged Jira assignees can be notified.'
+                : `Send a targeted comment to ${assigned === 1 ? '1 unreviewed assignee' : `${assigned} unreviewed assignees`}`}
+          </span>
+
+                  <div style={{ marginLeft: 'auto' }}>
+                      <Button
+                          appearance="primary"
+                          isDisabled={state.pending || assigned === 0}
+                          onClick={() => void onNudge()}
+                      >
+                          {state.pending ? 'Notifying…' : 'Notify affected people'}
+                      </Button>
+                  </div>
+              </div>
+          )}
+      </section>
   );
 }
 
 function NudgeResult({ result }: { result: NudgeResponse }) {
-  return (
-    <div className="spec-note">
-      {result.notified.length > 0 && <p>Notified {result.notified.join(', ')}.</p>}
-      {result.alreadyHandled.length > 0 && (
-        <p>A notification was already sent or a previous attempt is still being verified for: {result.alreadyHandled.join(', ')}.</p>
-      )}
-      {result.skipped.length > 0 && <p>Skipped acknowledged or unassigned work: {result.skipped.join(', ')}.</p>}
-      {result.failures.map((failure) => (
-        <p className="error" key={failure.issueKey}>{failure.issueKey}: {failure.reason}</p>
-      ))}
-    </div>
-  );
+    const hasWarnings = result.failures.length > 0 || result.alreadyHandled.length > 0;
+    const toneBorder = hasWarnings
+        ? 'var(--ds-border-information, #1D7AFC)'
+        : 'var(--ds-border-success, #22A06B)';
+    const toneBg = hasWarnings
+        ? 'var(--ds-background-information, rgba(29, 122, 252, 0.1))'
+        : 'var(--ds-background-success, rgba(34, 160, 107, 0.12))';
+    const toneText = hasWarnings
+        ? 'var(--ds-text-information, #579DFF)'
+        : 'var(--ds-text-success, #4BCE97)';
+
+    return (
+        <div
+            role="status"
+            style={{
+                marginTop: '12px',
+                padding: '10px 12px',
+                borderRadius: '6px',
+                background: toneBg,
+                border: `1px solid ${toneBorder}`,
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: '8px',
+                fontSize: '12px',
+                lineHeight: 1.4,
+            }}
+        >
+      <span
+          aria-hidden="true"
+          style={{
+              color: toneText,
+              fontWeight: 700,
+              fontSize: '13px',
+              lineHeight: 1.3,
+              flexShrink: 0,
+          }}
+      >
+        {hasWarnings ? 'ⓘ' : '✓'}
+      </span>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', color: 'var(--ds-text, inherit)' }}>
+                {result.notified.length > 0 && (
+                    <span>Notified <strong>{result.notified.join(', ')}</strong> in Jira.</span>
+                )}
+                {result.alreadyHandled.length > 0 && (
+                    <span>Already notified for <strong>{result.alreadyHandled.join(', ')}</strong>.</span>
+                )}
+                {result.skipped.length > 0 && (
+                    <span>Skipped acknowledged or unassigned work: {result.skipped.join(', ')}.</span>
+                )}
+                {result.failures.map((failure) => (
+                    <span key={failure.issueKey} style={{ color: 'var(--ds-text-danger, #F87168)' }}>
+            {failure.issueKey}: {failure.reason}
+          </span>
+                ))}
+            </div>
+        </div>
+    );
 }
+
 
 function compareUrl(siteUrl: string, pageId: string, pinnedVersion: number, currentVersion: number): string | null {
   try {
@@ -227,6 +519,6 @@ function formatSince(value: string): string {
 function formatDateTime(value: string): string {
   const timestamp = new Date(value);
   return Number.isNaN(timestamp.getTime())
-    ? 'date unavailable'
-    : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(timestamp);
+      ? 'date unavailable'
+      : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(timestamp);
 }
