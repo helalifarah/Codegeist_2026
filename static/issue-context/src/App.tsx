@@ -1,3 +1,7 @@
+import Button from '@atlaskit/button/new';
+import SectionMessage from '@atlaskit/section-message';
+import Spinner from '@atlaskit/spinner';
+import { view } from '@forge/bridge';
 import { useCallback, useEffect, useState } from 'react';
 import type { SpecContextResponse } from '@shared/contract';
 import { acknowledgeLatest, errorMessage, getSpecContext } from './api';
@@ -11,12 +15,16 @@ interface ReadyState {
 }
 
 type PanelState =
-  | { status: 'loading' }
-  | { status: 'error'; message: string }
-  | ReadyState;
+    | { status: 'loading' }
+    | { status: 'error'; message: string }
+    | ReadyState;
 
 export default function App() {
   const [state, setState] = useState<PanelState>({ status: 'loading' });
+
+  useEffect(() => {
+    void view.theme.enable();
+  }, []);
 
   const load = useCallback(async () => {
     if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('preview')) {
@@ -37,41 +45,63 @@ export default function App() {
 
   const onAcknowledge = useCallback(async (pageId: string) => {
     setState((current) => (
-      current.status === 'ready'
-        ? { ...current, pendingPageId: pageId, actionError: null }
-        : current
+        current.status === 'ready'
+            ? { ...current, pendingPageId: pageId, actionError: null }
+            : current
     ));
     try {
       const context = await acknowledgeLatest({ pageId });
       setState({ status: 'ready', context, pendingPageId: null, actionError: null });
     } catch (error) {
       setState((current) => (
-        current.status === 'ready'
-          ? { ...current, pendingPageId: null, actionError: errorMessage(error) }
-          : { status: 'error', message: errorMessage(error) }
+          current.status === 'ready'
+              ? { ...current, pendingPageId: null, actionError: errorMessage(error) }
+              : { status: 'error', message: errorMessage(error) }
       ));
     }
   }, []);
 
   if (state.status === 'loading') {
-    return <p className="summary">Checking specifications…</p>;
+    return (
+        <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '10px',
+              padding: '14px 4px',
+              background: 'transparent',
+              color: 'var(--ds-text-subtle, #8590A2)',
+              fontSize: '13px',
+            }}
+        >
+          <Spinner size="small" label="Checking specifications" />
+          <span>Checking specifications…</span>
+        </div>
+    );
   }
+
   if (state.status === 'error') {
     return (
-      <section className="panel">
-        <p className="error">{state.message}</p>
-        <button type="button" onClick={() => void load()}>Try again</button>
-      </section>
+        <section className="panel" style={{ background: 'transparent' }}>
+          <SectionMessage appearance="error">
+            <p>{state.message}</p>
+          </SectionMessage>
+          <div style={{ marginTop: '10px' }}>
+            <Button appearance="default" spacing="compact" onClick={() => void load()}>
+              Try again
+            </Button>
+          </div>
+        </section>
     );
   }
 
   return (
-    <SpecContextPanel
-      context={state.context}
-      pendingPageId={state.pendingPageId}
-      actionError={state.actionError}
-      onAcknowledge={(pageId) => void onAcknowledge(pageId)}
-    />
+      <SpecContextPanel
+          context={state.context}
+          pendingPageId={state.pendingPageId}
+          actionError={state.actionError}
+          onAcknowledge={(pageId) => void onAcknowledge(pageId)}
+      />
   );
 }
 

@@ -7,14 +7,15 @@
 
 body {
   margin: 0;
-  background: var(--ds-surface, #ffffff);
+  background: transparent;
+  color: var(--ds-text, #172b4d);
 }
 
 .panel {
   padding: 4px 2px 8px;
 }
 
-.panel button,
+.panel button:not([data-ds--button]),
 .panel .text-action {
   font: inherit;
 }
@@ -29,17 +30,11 @@ body {
 }
 
 .panel-header,
-.spec-heading,
-.spec-actions {
+.spec-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-}
-
-.spec-actions {
-  flex-direction: column;
-  align-items: stretch;
 }
 
 .eyebrow {
@@ -179,32 +174,23 @@ body {
   font-size: 12px;
   font-weight: 600;
 }
-
 .spec-actions {
   margin-top: 10px;
   gap: 8px;
 }
 
-.panel button,
-.panel .text-action {
+.byline button {
+  border: none;
   border-radius: 4px;
   padding: 6px 10px;
-}
-
-.panel .text-action {
-  padding: 0;
-  font-weight: 500;
-}
-
-.panel button {
-  border: none;
   background: var(--ds-background-brand-bold, #0c66e4);
   color: var(--ds-text-inverse, #ffffff);
+  font: inherit;
   font-weight: 600;
   cursor: pointer;
 }
 
-.panel button:disabled {
+.byline button:disabled {
   cursor: default;
   opacity: 0.7;
 }
@@ -212,7 +198,6 @@ body {
 .text-action {
   color: var(--ds-link, #0c66e4);
 }
-
 .error {
   margin-top: 8px;
   color: var(--ds-text-danger, #ae2e24);
