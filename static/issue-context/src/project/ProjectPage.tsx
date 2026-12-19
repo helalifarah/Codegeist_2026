@@ -161,6 +161,7 @@ function Dashboard({ state, onRefresh }: { state: ReadyState; onRefresh: () => v
   const { drift } = state;
   const { coverage } = drift;
   const [filter, setFilter] = useState<DriftFilter>('all');
+  const [showAllUnpinned, setShowAllUnpinned] = useState(false);
   const visibleRows = drift.rows.filter((row) => (
     filter === 'all'
     || (filter === 'awaiting' && !row.acknowledged)
@@ -169,27 +170,75 @@ function Dashboard({ state, onRefresh }: { state: ReadyState; onRefresh: () => v
 
   return (
     <main className="specpin-project">
-      <div className="specpin-toolbar">
-        <p>
-          Specification consistency for in-progress work in {drift.projectKey}. Review changed specs before work continues.
-        </p>
-        <Button appearance="default" isDisabled={state.refreshing} onClick={onRefresh}>
-          {state.refreshing ? 'Refreshing…' : 'Refresh'}
-        </Button>
-      </div>
-      <p className="specpin-refresh-note">
-        {state.refreshing
-          ? 'Refreshing project data…'
-          : (
-            <>
-              Updated {formatSecondsAgo(state.refreshedAt, state.locale)}
-              {isLive(state.refreshedAt) && (
-                <span className="specpin-live"> · ● live</span>
-              )}
-              · automatically refreshes every {POLL_INTERVAL_MS / 1000}s
-            </>
-          )}
-      </p>
+      <header
+          className="specpin-toolbar"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '12px',
+            padding: '14px 16px',
+            borderRadius: '10px',
+            background: 'var(--ds-surface-raised, rgba(133, 144, 162, 0.06))',
+            border: '1px solid var(--ds-border, rgba(133, 144, 162, 0.2))',
+            marginBottom: '16px',
+          }}
+      >
+        <div style={{ minWidth: '240px', flex: '1 1 320px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <strong style={{ fontSize: '15px', color: 'var(--ds-text, inherit)' }}>
+              Specification drift overview
+            </strong>
+            <Lozenge appearance="inprogress">{drift.projectKey}</Lozenge>
+          </div>
+          <p style={{ margin: '4px 0 0', fontSize: '13px', color: 'var(--ds-text-subtle, #626F86)' }}>
+            Tracks in-progress work against its starting Confluence baseline so teams review changes before shipping.
+          </p>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          <span
+              title={`Auto-syncs every ${POLL_INTERVAL_MS / 1000}s`}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '4px 10px',
+                borderRadius: '999px',
+                fontSize: '12px',
+                fontWeight: 500,
+                background: isLive(state.refreshedAt)
+                    ? 'var(--ds-background-success, rgba(34, 160, 107, 0.12))'
+                    : 'var(--ds-background-neutral, rgba(133, 144, 162, 0.12))',
+                color: isLive(state.refreshedAt)
+                    ? 'var(--ds-text-success, #22A06B)'
+                    : 'var(--ds-text-subtle, #626F86)',
+                border: `1px solid ${
+                    isLive(state.refreshedAt)
+                        ? 'var(--ds-border-success, rgba(34, 160, 107, 0.35))'
+                        : 'var(--ds-border, rgba(133, 144, 162, 0.25))'
+                }`,
+              }}
+          >
+            <span
+                aria-hidden="true"
+                style={{
+                  width: '7px',
+                  height: '7px',
+                  borderRadius: '50%',
+                  background: isLive(state.refreshedAt) ? '#22A06B' : '#8590A2',
+                  display: 'inline-block',
+                }}
+            />
+            {isLive(state.refreshedAt) ? 'Live sync' : `Updated ${formatSecondsAgo(state.refreshedAt, state.locale)}`}
+          </span>
+
+          <Button appearance="default" spacing="compact" onClick={onRefresh}>
+            Refresh
+          </Button>
+        </div>
+      </header>
       {state.refreshError ? (
         <div className="specpin-banner">
           <SectionMessage appearance="warning" title="Showing the last successful check">
@@ -275,18 +324,28 @@ function Dashboard({ state, onRefresh }: { state: ReadyState; onRefresh: () => v
       </section>
 
       <section className="specpin-panel specpin-work" aria-label="Work with no pinned baseline">
-        <h2>No pinned baseline</h2>
-        <p className="specpin-panel-note">
-          In-progress work with no saved starting version. Open each issue to confirm its linked specification and establish the baseline.
-        </p>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+          <div>
+            <h2>No pinned baseline ({drift.unpinned.length})</h2>
+            <p className="specpin-panel-note">
+              In-progress work with no saved starting version. Open each issue to confirm its linked specification and establish the baseline.
+            </p>
+          </div>
+          {drift.unpinned.length > 3 ? (
+              <Button appearance="subtle" spacing="compact" onClick={() => setShowAllUnpinned((v) => !v)}>
+                {showAllUnpinned ? 'Show less' : `Show all (${drift.unpinned.length})`}
+              </Button>
+          ) : null}
+        </div>
         {drift.unpinned.length === 0 ? (
-          <p className="specpin-empty">Every checked work item has a starting-version baseline.</p>
+            <p className="specpin-empty">Every checked work item has a starting-version baseline.</p>
         ) : (
-          drift.unpinned.map((item) => (
-            <UnpinnedCard key={item.issueId} item={item} siteUrl={state.siteUrl} />
-          ))
+            (showAllUnpinned ? drift.unpinned : drift.unpinned.slice(0, 3)).map((item) => (
+                <UnpinnedCard key={item.issueId} item={item} siteUrl={state.siteUrl} />
+            ))
         )}
       </section>
+
 
       {drift.unreadablePages > 0 || drift.verificationUnavailablePages > 0 ? (
         <div className="specpin-banner">
@@ -444,14 +503,16 @@ function ReviewCard({ row, siteUrl, locale }: { row: ProjectDriftRow; siteUrl: s
               style={
                 row.acknowledged
                     ? {
-                      background: 'var(--ds-background-success-bold, #22A06B)',
-                      color: 'var(--ds-text-inverse, #FFFFFF)',
+                      background: 'var(--ds-background-success, rgba(34, 160, 107, 0.2))',
+                      color: 'var(--ds-text-success, #4BCE97)',
+                      border: '1px solid var(--ds-border-success, #22A06B)',
+                      fontWeight: 600,
                     }
                     : undefined
               }
           >
-          Now v{row.currentVersion}
-        </span>
+            Now v{row.currentVersion}
+          </span>
         </div>
 
         <div
