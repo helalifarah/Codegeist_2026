@@ -142,13 +142,15 @@ export function BylineApp() {
             </span>
               <Lozenge appearance="inprogress">v{state.drift.currentVersion}</Lozenge>
             </div>
-            <h2 style={{ margin: '4px 0 0', fontSize: '16px', fontWeight: 600 }}>
-              {incomplete
-                  ? 'Drift verification incomplete'
-                  : affectedCount === 0
-                      ? 'All linked work is up to date'
-                      : `${affectedCount} ${affectedCount === 1 ? 'work item' : 'work items'} behind`}
-            </h2>
+              <h2 style={{ margin: '4px 0 0', fontSize: '16px', fontWeight: 600 }}>
+                  {incomplete
+                      ? 'Drift verification incomplete'
+                      : affectedCount === 0
+                          ? 'All linked work is up to date'
+                          : unacknowledged.length === 0
+                              ? `${affectedCount} ${affectedCount === 1 ? 'work item' : 'work items'} updated & reviewed`
+                              : `${affectedCount} ${affectedCount === 1 ? 'work item' : 'work items'} behind`}
+              </h2>
           </div>
 
           {affectedCount > 0 && (
@@ -180,8 +182,8 @@ export function BylineApp() {
               fontSize: '12px',
             }}
         >
-        <span style={{ fontWeight: 600, color: 'var(--ds-text-warning, #E56910)' }}>
-          {affectedCount} behind
+         <span style={{ fontWeight: 600, color: 'var(--ds-text-information, #0C66E4)' }}>
+            {affectedCount} {affectedCount === 1 ? 'linked item' : 'linked items'}
         </span>
           <span style={{ color: 'var(--ds-text-subtle, #626F86)' }}>
           {state.drift.awaitingReviewCount} awaiting review

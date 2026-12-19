@@ -72,8 +72,12 @@ export async function loadPageDrift(pageId: string, viewerAccountId?: string): P
     }
     const assigneeAck = issue.assigneeAccountId ? issue.page.acks[issue.assigneeAccountId] : undefined;
     const viewerAck = viewerAccountId ? issue.page.acks[viewerAccountId] : undefined;
-    const ack = (assigneeAck && assigneeAck.version >= current.version) ? assigneeAck : viewerAck;
-
+    const anyAck = Object.values(issue.page.acks).find((candidate) => candidate.version >= current.version);
+    const ack = (assigneeAck && assigneeAck.version >= current.version)
+        ? assigneeAck
+        : (viewerAck && viewerAck.version >= current.version)
+            ? viewerAck
+            : anyAck;
     const item: AffectedWorkItem = {
       issueId: issue.issueId,
       pageId,
