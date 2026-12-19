@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ProjectCoverage, ProjectDriftResponse, ProjectDriftRow, ProjectPageShare, ProjectUnpinnedWork } from '@shared/contract';
 import { buildCompareUrl } from '@shared/links';
 import { errorMessage, getProjectDrift } from '../api';
+import specpinIcon from '../media/specpin-icon.svg';
 
 interface ReadyState {
   status: 'ready';
@@ -185,19 +186,36 @@ function Dashboard({ state, onRefresh }: { state: ReadyState; onRefresh: () => v
             marginBottom: '16px',
           }}
       >
-        <div style={{ minWidth: '240px', flex: '1 1 320px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            <strong style={{ fontSize: '15px', color: 'var(--ds-text, inherit)' }}>
-              Specification drift overview
-            </strong>
-            <Lozenge appearance="inprogress">{drift.projectKey}</Lozenge>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '14px', minWidth: '240px', flex: '1 1 320px' }}>
+              <img
+                  src={specpinIcon}
+                  alt="SpecPin"
+                  style={{ width: '40px', height: '40px', flexShrink: 0 }}
+              />
+              <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      <h1
+                          style={{
+                              margin: 0,
+                              fontSize: '18px',
+                              fontWeight: 600,
+                              lineHeight: 1.25,
+                              color: 'var(--ds-text, inherit)',
+                          }}
+                      >
+                          SpecPin
+                      </h1>
+                      <Lozenge appearance="inprogress">{drift.projectKey}</Lozenge>
+                      <span style={{ fontSize: '13px', fontWeight: 500, color: 'var(--ds-text-subtle, #626F86)' }}>
+                · Baseline & review status
+              </span>
+                  </div>
+                  <p style={{ margin: '4px 0 0', fontSize: '13px', color: 'var(--ds-text-subtle, #626F86)' }}>
+                      Tracks in-progress work against its starting Confluence baseline so teams review changes before shipping.
+                  </p>
+              </div>
           </div>
-          <p style={{ margin: '4px 0 0', fontSize: '13px', color: 'var(--ds-text-subtle, #626F86)' }}>
-            Tracks in-progress work against its starting Confluence baseline so teams review changes before shipping.
-          </p>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
           <span
               title={`Auto-syncs every ${POLL_INTERVAL_MS / 1000}s`}
               style={{

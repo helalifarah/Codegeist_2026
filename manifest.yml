@@ -6,14 +6,15 @@ modules:
         function: resolver
       title: SpecPin
       label: Spec confidence
-      icon: resource:media;specpin-logo-1.svg
+      icon: resource:media;specpin-icon.svg
   jira:projectPage:
     - key: specpin-project-page
       resource: project
+      layout: basic
       resolver:
         function: resolver
-      title: Spec drift
-      icon: resource:media;specpin-logo-1.svg
+      title: SpecPin
+      icon: resource:media;specpin-icon.svg
   jira:entityProperty:
     - key: specpin-issue-property
       entityType: issue
@@ -30,7 +31,7 @@ modules:
       viewportSize: large
       title: Spec drift
       tooltip: Work still on an older version of this page
-      icon: resource:media;specpin-logo-1.svg
+      icon: resource:media;specpin-icon.svg
       dynamicProperties:
         function: byline-properties
   rovo:agent:
