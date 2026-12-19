@@ -54,18 +54,36 @@ export function SpecCard({ spec, pending, onAcknowledge }: SpecCardProps) {
         </p>
       )}
       {(spec.comparisonUrl || spec.state === 'stale') && (
-        <div className="spec-actions">
-          {spec.comparisonUrl && (
-            <a className="text-action" href={spec.comparisonUrl} target="_blank" rel="noopener noreferrer">
-              Compare versions
-            </a>
-          )}
-          {spec.state === 'stale' && (
-            <button type="button" disabled={pending} onClick={() => onAcknowledge(spec.pageId)}>
-              {pending ? 'Saving review…' : "I've reviewed latest"}
-            </button>
-          )}
-        </div>
+          <div
+              className="spec-actions"
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                gap: '8px',
+                width: '100%',
+              }}
+          >
+            {spec.comparisonUrl && (
+                <a className="text-action" href={spec.comparisonUrl} target="_blank" rel="noopener noreferrer">
+                  Compare versions
+                </a>
+            )}
+            {spec.state === 'stale' && (
+                <button
+                    type="button"
+                    disabled={pending}
+                    onClick={() => onAcknowledge(spec.pageId)}
+                    style={{
+                      maxWidth: '100%',
+                      whiteSpace: 'normal',
+                      lineHeight: 1.3,
+                    }}
+                >
+                  {pending ? 'Saving review…' : "I've reviewed latest"}
+                </button>
+            )}
+          </div>
       )}
     </article>
   );

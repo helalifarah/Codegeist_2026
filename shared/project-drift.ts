@@ -119,10 +119,10 @@ export function buildProjectDrift(input: {
       if (state === 'stale' && currentVersion !== null) {
         sawStale = true;
         share.behind += 1;
-        const acknowledgement = issue.acknowledgements?.find((record) =>
-          record.pageId === pin.pageId
-          && record.accountId === issue.assigneeAccountId
-          && record.acknowledgedVersion >= currentVersion);
+        const matchingAcks = issue.acknowledgements?.filter((record) =>
+            record.pageId === pin.pageId && record.acknowledgedVersion >= currentVersion) ?? [];
+        const acknowledgement = matchingAcks.find((record) => record.accountId === issue.assigneeAccountId)
+            ?? matchingAcks[0];
         if (acknowledgement) {
           coverage.acknowledged += 1;
         } else {

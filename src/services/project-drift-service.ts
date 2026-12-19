@@ -8,7 +8,11 @@ import { listPinsForIssue, readAcknowledgement, writePageIndex } from '../storag
 const ISSUE_BATCH = 8;
 const PAGE_BATCH = 5;
 
-export async function loadProjectDrift(projectKey: string, siteUrl: string | undefined): Promise<ProjectDriftResponse> {
+export async function loadProjectDrift(
+    projectKey: string,
+    siteUrl: string | undefined,
+    viewerAccountId?: string,
+): Promise<ProjectDriftResponse> {
   const search = await searchStartedIssues(projectKey, 'user');
   const issues = await mapPool(search.issues, ISSUE_BATCH, async (issue) => {
     const pins = await listPinsForIssue(issue.id);
@@ -17,12 +21,14 @@ export async function loadProjectDrift(projectKey: string, siteUrl: string | und
       issueKey: issue.key,
       statusCategory: STARTED_STATUS_CATEGORY,
     })));
-    const assigneeAccountId = issue.assigneeAccountId ?? undefined;
-    const acknowledgements = assigneeAccountId
-      ? (await Promise.all(pins.map((pin) =>
-        readAcknowledgement(issue.id, pin.pageId, assigneeAccountId))))
-        .filter((record) => record !== null)
-      : [];
+    const accountIds = [...new Set([
+      issue.assigneeAccountId,
+      viewerAccountId,
+    ].filter((id): id is string => typeof id === 'string' && id.length > 0))];
+    const acknowledgements = (await Promise.all(
+        pins.flatMap((pin) =>
+            accountIds.map((accountId) => readAcknowledgement(issue.id, pin.pageId, accountId))),
+    )).filter((record) => record !== null);
     return { ...issue, pins, acknowledgements };
   });
   const pageIds = [...new Set(issues.flatMap((issue) => issue.pins.map((pin) => pin.pageId)))];

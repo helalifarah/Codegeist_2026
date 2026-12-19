@@ -2,13 +2,13 @@ import type { AffectedWorkItem, NudgeResponse, PageDriftResponse } from '../../s
 import { fetchPageDetails } from '../confluence/client';
 import { ProductRequestError, SpecPinError } from '../errors';
 import { findPinnedIssues, type BridgeIssue } from '../jira/bridge';
-import { notifyAccount } from '../jira/client';
+import { fetchIssueBrief, notifyAccount } from '../jira/client';
 import { isUnfinishedTrackedStatus, normalizeStatusCategory } from '../../shared/verdict';
-import { claimNudge, releaseNudgeClaim } from '../storage/pin-store';
+import { claimNudge, listPinsForPage, readAcknowledgement, releaseNudgeClaim } from '../storage/pin-store';
 
 const MAX_AFFECTED = 20;
 
-export async function loadPageDrift(pageId: string): Promise<PageDriftResponse> {
+export async function loadPageDrift(pageId: string, viewerAccountId?: string): Promise<PageDriftResponse> {
   const current = await fetchPageDetails(pageId, 'user');
   if (!current.ok) {
     throw new SpecPinError(current.reason);
@@ -24,6 +24,45 @@ export async function loadPageDrift(pageId: string): Promise<PageDriftResponse> 
     console.log(`SpecPin byline page ${pageId} Jira lookup failed: ${error instanceof Error ? error.message : 'unknown'}`);
     indexScanTruncated = true;
   }
+
+  // Fallback to KVS reverse index if Jira property search failed or returned nothing
+  if (pinned.length === 0) {
+    const kvsResult = await listPinsForPage(pageId, { recoverMissingIndex: true });
+    if (kvsResult.pins.length > 0) {
+      indexScanTruncated = kvsResult.indexScanTruncated;
+      const recovered = await Promise.all(kvsResult.pins.map(async (entry): Promise<BridgeIssue | null> => {
+        const pin = entry.pin;
+        try {
+          const brief = await fetchIssueBrief(pin.issueKey, 'user');
+          if (!brief) {
+            return null;
+          }
+          const acks: BridgeIssue['page']['acks'] = {};
+          const idsToCheck = [...new Set([brief.assigneeAccountId, viewerAccountId].filter((id): id is string => Boolean(id)))];
+          for (const accountId of idsToCheck) {
+            const ack = await readAcknowledgement(pin.issueId, pageId, accountId);
+            if (ack) {
+              acks[accountId] = { version: ack.acknowledgedVersion, at: ack.acknowledgedAt };
+            }
+          }
+          return {
+            issueId: pin.issueId,
+            issueKey: pin.issueKey,
+            summary: brief.summary,
+            statusName: brief.statusName,
+            statusCategory: 'indeterminate',
+            assigneeAccountId: brief.assigneeAccountId,
+            assigneeName: brief.assigneeName,
+            page: { pinnedVersion: pin.pinnedVersion, acks },
+          };
+        } catch {
+          return null;
+        }
+      }));
+      pinned = recovered.filter((item): item is BridgeIssue => item !== null);
+    }
+  }
+
   const behind = pinned.filter((issue) => current.version > issue.page.pinnedVersion);
   console.log(`SpecPin byline page ${pageId} v${current.version} pinned=${pinned.length} behind=${behind.length} truncated=${indexScanTruncated}`);
 
@@ -31,7 +70,10 @@ export async function loadPageDrift(pageId: string): Promise<PageDriftResponse> 
     if (!isUnfinishedTrackedStatus(normalizeStatusCategory(issue.statusCategory))) {
       return null;
     }
-    const ack = issue.assigneeAccountId ? issue.page.acks[issue.assigneeAccountId] : undefined;
+    const assigneeAck = issue.assigneeAccountId ? issue.page.acks[issue.assigneeAccountId] : undefined;
+    const viewerAck = viewerAccountId ? issue.page.acks[viewerAccountId] : undefined;
+    const ack = (assigneeAck && assigneeAck.version >= current.version) ? assigneeAck : viewerAck;
+
     const item: AffectedWorkItem = {
       issueId: issue.issueId,
       pageId,
