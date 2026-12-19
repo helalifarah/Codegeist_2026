@@ -245,23 +245,33 @@ function Dashboard({ state, onRefresh }: { state: ReadyState; onRefresh: () => v
         ) : visibleRows.length === 0 ? (
           <p className="specpin-empty">No affected work matches this filter.</p>
         ) : (
-          groupByPage(drift, visibleRows).map((group) => (
-            <div className="specpin-group" key={group.page.pageId}>
-              <div className="specpin-group-head">
-                <h3>{group.page.pageTitle}</h3>
-                <span>{group.rows.length === 1 ? '1 work item behind' : `${group.rows.length} work items behind`}</span>
-              </div>
-              {group.rows.map((row) => (
-                <ReviewCard
-                  key={`${row.issueId}:${row.pageId}`}
-                  row={row}
-                  siteUrl={state.siteUrl}
-                  locale={state.locale}
-                />
-              ))}
-            </div>
-          ))
-        )}
+            groupByPage(drift, visibleRows).map((group) => {
+          const unreviewedCount = group.rows.filter((r) => !r.acknowledged).length;
+          return (
+          <div className="specpin-group" key={group.page.pageId}>
+        <div className="specpin-group-head">
+          <h3>{group.page.pageTitle}</h3>
+          <span>
+                    {unreviewedCount === 0
+                        ? 'All acknowledged'
+                        : unreviewedCount === 1
+                            ? '1 awaiting review'
+                            : `${unreviewedCount} awaiting review`}
+                  </span>
+        </div>
+        {group.rows.map((row) => (
+            <ReviewCard
+                key={`${row.issueId}:${row.pageId}`}
+                row={row}
+                siteUrl={state.siteUrl}
+                locale={state.locale}
+            />
+        ))}
+      </div>
+      );
+      })
+      )}
+
       </section>
 
       <section className="specpin-panel specpin-work" aria-label="Work with no pinned baseline">
@@ -303,14 +313,46 @@ function Dashboard({ state, onRefresh }: { state: ReadyState; onRefresh: () => v
 }
 
 function Stat({ icon, value, label }: { icon: 'work' | 'synced' | 'behind' | 'none'; value: number; label: string }) {
+  const toneColor =
+      icon === 'synced'
+          ? 'var(--ds-text-success, #22A06B)'
+          : icon === 'behind'
+              ? 'var(--ds-text-warning, #E56910)'
+              : icon === 'work'
+                  ? 'var(--ds-text-information, #1D7AFC)'
+                  : 'var(--ds-text-subtlest, #8590A2)';
+
+  const toneBg =
+      icon === 'synced'
+          ? 'var(--ds-background-success, rgba(34, 160, 107, 0.12))'
+          : icon === 'behind'
+              ? 'var(--ds-background-warning, rgba(229, 105, 16, 0.12))'
+              : icon === 'work'
+                  ? 'var(--ds-background-information, rgba(29, 122, 252, 0.12))'
+                  : 'var(--ds-background-neutral, rgba(133, 144, 162, 0.12))';
+
   return (
-    <article className="specpin-stat">
-      <span className="specpin-stat-icon" aria-hidden="true">{statIcon(icon)}</span>
-      <div>
-        <strong>{value}</strong>
-        <span>{label}</span>
-      </div>
-    </article>
+      <article className="specpin-stat">
+      <span
+          className="specpin-stat-icon"
+          aria-hidden="true"
+          style={{
+            color: toneColor,
+            background: toneBg,
+            borderRadius: '8px',
+            padding: '8px',
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+      >
+        {statIcon(icon)}
+      </span>
+        <div>
+          <strong>{value}</strong>
+          <span>{label}</span>
+        </div>
+      </article>
   );
 }
 
@@ -347,44 +389,119 @@ function ReviewCard({ row, siteUrl, locale }: { row: ProjectDriftRow; siteUrl: s
   const issueUrl = `${siteUrl}/browse/${row.issueKey}`;
   const compareUrl = row.comparisonUrl ?? compareFromSite(siteUrl, row);
   const behind = row.versionsBehind === 1 ? '1 version behind' : `${row.versionsBehind} versions behind`;
+  const detectedText = formatDetected(row.changedAt, locale);
+
+  const accentBorder = row.acknowledged
+      ? 'var(--ds-border-success, #22A06B)'
+      : 'var(--ds-border-warning, #E56910)';
+
+  const cardSurface = row.acknowledged
+      ? 'var(--ds-background-success, rgba(34, 160, 107, 0.06))'
+      : 'var(--ds-surface-raised, transparent)';
 
   return (
-    <article className="specpin-review">
-      <div className="specpin-review-top">
-        <a className="specpin-issue" href={issueUrl} onClick={(event) => openInProduct(event, issueUrl)}>
-          {row.issueKey}
-        </a>
-        <Lozenge appearance="inprogress">{row.statusName}</Lozenge>
-        <span className="specpin-gap">{behind}</span>
-      </div>
-      <h3>{row.summary}</h3>
-      <div className="specpin-chips" aria-label={`Started at version ${row.pinnedVersion}, now version ${row.currentVersion}`}>
-        <span>Started v{row.pinnedVersion}</span>
-        <span className="specpin-chip-arrow" aria-hidden="true">→</span>
-        <span className="specpin-chip-now">Now v{row.currentVersion}</span>
-      </div>
-      <div className="specpin-review-foot">
-        <p>
-          {row.assigneeName ?? 'Unassigned'}
-          <span aria-hidden="true"> · </span>
-          {row.acknowledged
-            ? 'Assignee acknowledged latest'
-            : row.assigneeAccountId ? 'Awaiting assignee review' : 'No assignee to confirm review'}
-          <span aria-hidden="true"> · </span>
-          {formatDetected(row.changedAt, locale)}
-        </p>
-        <div className="specpin-review-links">
-          {compareUrl ? (
-            <button type="button" className="specpin-textlink" onClick={() => void router.navigate(compareUrl)}>
-              Compare versions
-            </button>
-          ) : null}
-          <button type="button" className="specpin-textlink" onClick={() => void router.navigate(issueUrl)}>
-            Open work item
-          </button>
+      <article
+          className="specpin-review"
+          style={{
+            borderLeft: `4px solid ${accentBorder}`,
+            background: cardSurface,
+            transition: 'border-color 150ms ease, background 150ms ease',
+          }}
+      >
+        <div
+            className="specpin-review-top"
+            style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <a className="specpin-issue" href={issueUrl} onClick={(event) => openInProduct(event, issueUrl)}>
+              {row.issueKey}
+            </a>
+            <Lozenge appearance="inprogress">{row.statusName}</Lozenge>
+          </div>
+
+          {row.acknowledged ? (
+              <Lozenge appearance="success" isBold>
+                ✓ Reviewed v{row.currentVersion}
+              </Lozenge>
+          ) : (
+              <Lozenge appearance="moved" isBold>
+                {behind}
+              </Lozenge>
+          )}
         </div>
-      </div>
-    </article>
+
+        <h3 style={{ marginTop: '6px' }}>{row.summary}</h3>
+
+        <div
+            className="specpin-chips"
+            aria-label={`Started at version ${row.pinnedVersion}, now version ${row.currentVersion}`}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', marginTop: '6px' }}
+        >
+          <span>Started v{row.pinnedVersion}</span>
+          <span className="specpin-chip-arrow" aria-hidden="true">→</span>
+          <span
+              className="specpin-chip-now"
+              style={
+                row.acknowledged
+                    ? {
+                      background: 'var(--ds-background-success-bold, #22A06B)',
+                      color: 'var(--ds-text-inverse, #FFFFFF)',
+                    }
+                    : undefined
+              }
+          >
+          Now v{row.currentVersion}
+        </span>
+        </div>
+
+        <div
+            className="specpin-review-foot"
+            style={{
+              marginTop: '12px',
+              paddingTop: '10px',
+              borderTop: '1px solid var(--ds-border, rgba(133, 144, 162, 0.2))',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '8px',
+            }}
+        >
+          <p style={{ margin: 0 }}>
+            <span>{row.assigneeName ?? 'Unassigned'}</span>
+            <span aria-hidden="true"> · </span>
+            {row.acknowledged ? (
+                <span style={{ color: 'var(--ds-text-success, #22A06B)', fontWeight: 500 }}>
+              Acknowledged latest
+                  {row.acknowledgedAt
+                      ? ` (${(formatDetected(row.acknowledgedAt, locale) ?? '').replace('Detected ', '')})`
+                      : ''}
+            </span>
+            ) : (
+                <span style={{ color: 'var(--ds-text-warning, #E56910)', fontWeight: 500 }}>
+              {row.assigneeAccountId ? 'Awaiting assignee review' : 'No assignee to confirm review'}
+            </span>
+            )}
+            {detectedText ? (
+                <>
+                  <span aria-hidden="true"> · </span>
+                  <span>{detectedText}</span>
+                </>
+            ) : null}
+          </p>
+
+          <div className="specpin-review-links" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            {compareUrl ? (
+                <Button appearance="subtle" spacing="compact" onClick={() => void router.navigate(compareUrl)}>
+                  Compare versions
+                </Button>
+            ) : null}
+            <Button appearance="default" spacing="compact" onClick={() => void router.navigate(issueUrl)}>
+              Open work item
+            </Button>
+          </div>
+        </div>
+      </article>
   );
 }
 
@@ -392,21 +509,32 @@ function UnpinnedCard({ item, siteUrl }: { item: ProjectUnpinnedWork; siteUrl: s
   const issueUrl = `${siteUrl}/browse/${item.issueKey}`;
 
   return (
-    <article className="specpin-unpinned">
-      <div>
-        <div className="specpin-review-top">
-          <a className="specpin-issue" href={issueUrl} onClick={(event) => openInProduct(event, issueUrl)}>
-            {item.issueKey}
-          </a>
-          <Lozenge appearance="inprogress">{item.statusName}</Lozenge>
+      <article
+          className="specpin-unpinned"
+          style={{
+            borderLeft: '4px solid var(--ds-border, #8590A2)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '12px',
+            flexWrap: 'wrap',
+          }}
+      >
+        <div>
+          <div className="specpin-review-top" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <a className="specpin-issue" href={issueUrl} onClick={(event) => openInProduct(event, issueUrl)}>
+              {item.issueKey}
+            </a>
+            <Lozenge appearance="inprogress">{item.statusName}</Lozenge>
+            <Lozenge appearance="default">No baseline</Lozenge>
+          </div>
+          <h3 style={{ marginTop: '4px' }}>{item.summary}</h3>
+          <p style={{ margin: 0 }}>{item.assigneeName ?? 'Unassigned'}</p>
         </div>
-        <h3>{item.summary}</h3>
-        <p>{item.assigneeName ?? 'Unassigned'}</p>
-      </div>
-      <button type="button" className="specpin-textlink" onClick={() => void router.navigate(issueUrl)}>
-        Open work item
-      </button>
-    </article>
+        <Button appearance="subtle" spacing="compact" onClick={() => void router.navigate(issueUrl)}>
+          Open work item
+        </Button>
+      </article>
   );
 }
 
@@ -473,13 +601,13 @@ function openInProduct(event: { preventDefault: () => void }, url: string) {
   void router.navigate(url);
 }
 
-function formatDetected(value: string | null, locale: string): string {
+function formatDetected(value: string | null, locale: string): string | null {
   if (!value) {
-    return 'Change time unavailable';
+    return null;
   }
   const timestamp = new Date(value).getTime();
   if (Number.isNaN(timestamp)) {
-    return 'Change time unavailable';
+    return null;
   }
   const seconds = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
   if (seconds < 60) {
