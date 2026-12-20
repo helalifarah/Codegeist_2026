@@ -67,7 +67,6 @@ export class ImpactAssessmentService {
     const allContributors: PageContributor[] = [];
 
     if (unacknowledged.length > 0) {
-      graphAvailable = true;
       const pageAri = this.graph.pageAri(pageId);
 
       // Page-level context: contributors (one traversal).
@@ -76,17 +75,17 @@ export class ImpactAssessmentService {
 
       // Per work item: development artifacts + assignee teams (parallel).
       const perItem = await Promise.all(
-        unacknowledged.map(async (wi) => {
-          const workItemAri = this.graph.workItemAri(wi.issueId);
-          const [artifacts, teams] = await Promise.all([
-            this.graph.getDevelopmentArtifacts(workItemAri),
-            wi.assigneeAccountId
-              ? this.graph.getTeamsForUser(this.graph.userId(wi.assigneeAccountId))
-              : Promise.resolve([] as TeamMembership[]),
-          ]);
-          const pullRequests = artifacts.filter((a) => a.type === 'pull-request') as PullRequestRef[];
-          return { wi, artifacts, pullRequests, teams };
-        }),
+          unacknowledged.map(async (wi) => {
+            const workItemAri = this.graph.workItemAri(wi.issueId);
+            const [artifacts, teams] = await Promise.all([
+              this.graph.getDevelopmentArtifacts(workItemAri),
+              wi.assigneeAccountId
+                  ? this.graph.getTeamsForUser(this.graph.userId(wi.assigneeAccountId))
+                  : Promise.resolve([] as TeamMembership[]),
+            ]);
+            const pullRequests = artifacts.filter((a) => a.type === 'pull-request') as PullRequestRef[];
+            return { wi, artifacts, pullRequests, teams };
+          }),
       );
 
       for (const { wi, artifacts, pullRequests, teams } of perItem) {
@@ -95,9 +94,15 @@ export class ImpactAssessmentService {
           entry.developmentArtifacts = artifacts;
           entry.pullRequests = pullRequests;
           entry.teams = teams;
-          allTeams.push(...teams);
+          for (const team of teams) {
+            if (!allTeams.some((existing) => existing.teamId === team.teamId)) {
+              allTeams.push(team);
+            }
+          }
         }
       }
+
+      graphAvailable = this.graph.hasGraphAccess;
     }
 
     const totalArtifacts = impacted.reduce((s, i) => s + i.developmentArtifacts.length, 0);
