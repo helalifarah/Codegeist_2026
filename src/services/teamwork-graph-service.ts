@@ -229,7 +229,6 @@ export class TeamworkGraphService {
                     ... on ExternalPullRequest {
                       title
                       url
-                      state
                     }
                   }
                 }
