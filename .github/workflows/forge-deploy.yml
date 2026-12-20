@@ -105,8 +105,8 @@ jobs:
 
       - name: Install or upgrade production on Jira
         if: steps.target.outputs.env == 'production' && env.FORGE_SITE != ''
-        run: forge install --upgrade -e production  --approve MAJOR_VERSION_RULE --site "$FORGE_SITE" --product jira --confirm-scopes
+        run: forge install --upgrade -e production  --site "$FORGE_SITE" --product jira --confirm-scopes
 
       - name: Install or upgrade production on Confluence
         if: steps.target.outputs.env == 'production' && env.FORGE_SITE != ''
-        run: forge install --upgrade -e production  --approve MAJOR_VERSION_RULE --site "$FORGE_SITE" --product confluence --confirm-scopes
+        run: forge install --upgrade -e production  --site "$FORGE_SITE" --product confluence --confirm-scopes
