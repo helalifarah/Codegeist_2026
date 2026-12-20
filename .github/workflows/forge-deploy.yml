@@ -1,0 +1,112 @@
+name: Build and deploy Forge app
+
+on:
+  push:
+    branches:
+      - main
+      - Staging
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target Forge environment
+        required: true
+        default: staging
+        type: choice
+        options:
+          - staging
+          - production
+
+permissions:
+  contents: read
+
+concurrency:
+  group: forge-deploy-${{ github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
+  FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
+  FORGE_SITE: ${{ vars.FORGE_SITE }}
+
+jobs:
+  validate-and-deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || (github.ref_name == 'main' && 'production' || 'staging') }}
+    steps:
+      - name: Determine target Forge environment
+        id: target
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "env=${{ inputs.environment }}" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.ref_name }}" = "main" ]; then
+            echo "env=production" >> "$GITHUB_OUTPUT"
+          else
+            echo "env=staging" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            static/issue-context/package-lock.json
+
+      - name: Install Forge app dependencies
+        run: npm ci
+
+      - name: Install UI dependencies
+        run: npm ci --prefix static/issue-context
+
+      - name: Typecheck backend and shared code
+        run: npm run typecheck
+
+      - name: Run tests
+        run: npm test
+
+      - name: Build UI bundles
+        run: npm run build --prefix static/issue-context
+
+      - name: Install Forge CLI
+        run: npm install --global @forge/cli@latest
+
+      - name: Configure Forge CLI
+        run: forge settings set usage-analytics false
+
+      - name: Check Forge credentials
+        run: |
+          if [ -z "$FORGE_EMAIL" ] || [ -z "$FORGE_API_TOKEN" ]; then
+            echo "FORGE_EMAIL and FORGE_API_TOKEN must be set as GitHub secrets"
+            exit 1
+          fi
+
+      - name: Validate Forge manifest
+        run: forge lint --non-interactive
+
+      - name: Deploy to Forge staging
+        if: steps.target.outputs.env == 'staging'
+        run: forge deploy -e staging --non-interactive
+
+      - name: Install or upgrade staging on Jira
+        if: steps.target.outputs.env == 'staging' && env.FORGE_SITE != ''
+        run: forge install --upgrade -e staging --site "$FORGE_SITE" --product jira --confirm-scopes --non-interactive
+
+      - name: Install or upgrade staging on Confluence
+        if: steps.target.outputs.env == 'staging' && env.FORGE_SITE != ''
+        run: forge install --upgrade -e staging --site "$FORGE_SITE" --product confluence --confirm-scopes --non-interactive
+
+      - name: Deploy to Forge production
+        if: steps.target.outputs.env == 'production'
+        run: forge deploy -e production --non-interactive
+
+      - name: Install or upgrade production on Jira
+        if: steps.target.outputs.env == 'production' && env.FORGE_SITE != ''
+        run: forge install -e production --site "$FORGE_SITE" --product jira --confirm-scopes --non-interactive
+
+      - name: Install or upgrade production on Confluence
+        if: steps.target.outputs.env == 'production' && env.FORGE_SITE != ''
+        run: forge install -e production --site "$FORGE_SITE" --product confluence --confirm-scopes --non-interactive
