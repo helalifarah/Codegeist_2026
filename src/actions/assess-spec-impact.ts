@@ -80,6 +80,7 @@ function readPayload(payload: unknown): {
         pageId?: unknown;
         inputs?: { pageId?: unknown };
         context?: {
+            cloudId?: unknown;
             siteUrl?: unknown;
             accountId?: unknown;
             confluence?: { contentId?: unknown };
@@ -97,10 +98,9 @@ function readPayload(payload: unknown): {
         : typeof rawId === 'number' && Number.isInteger(rawId) && rawId > 0
             ? String(rawId)
             : null;
-
-    const siteId = siteIdFromUrl(
-        typeof record.context?.siteUrl === 'string' ? record.context.siteUrl : undefined,
-    );
+    const siteId = typeof record.context?.cloudId === 'string' && record.context.cloudId.length > 0
+        ? record.context.cloudId
+        : siteIdFromUrl(typeof record.context?.siteUrl === 'string' ? record.context.siteUrl : undefined);
     const viewerAccountId = typeof record.context?.accountId === 'string'
         ? record.context.accountId
         : undefined;

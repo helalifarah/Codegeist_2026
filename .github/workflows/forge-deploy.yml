@@ -89,24 +89,24 @@ jobs:
 
       - name: Deploy to Forge staging
         if: steps.target.outputs.env == 'staging'
-        run: forge deploy -e staging --non-interactive
+        run: forge deploy -e staging  --approve MAJOR_VERSION_RULE --non-interactive
 
       - name: Install or upgrade staging on Jira
         if: steps.target.outputs.env == 'staging' && env.FORGE_SITE != ''
-        run: forge install --upgrade -e staging --site "$FORGE_SITE" --product jira --confirm-scopes --non-interactive
+        run: forge install --upgrade -e staging --site "$FORGE_SITE" --product jira --confirm-scopes
 
       - name: Install or upgrade staging on Confluence
         if: steps.target.outputs.env == 'staging' && env.FORGE_SITE != ''
-        run: forge install --upgrade -e staging --site "$FORGE_SITE" --product confluence --confirm-scopes --non-interactive
+        run: forge install --upgrade -e staging --site "$FORGE_SITE" --product confluence --confirm-scopes
 
       - name: Deploy to Forge production
         if: steps.target.outputs.env == 'production'
-        run: forge deploy -e production --non-interactive
+        run: forge deploy -e production  --approve MAJOR_VERSION_RULE --non-interactive
 
       - name: Install or upgrade production on Jira
         if: steps.target.outputs.env == 'production' && env.FORGE_SITE != ''
-        run: forge install -e production --site "$FORGE_SITE" --product jira --confirm-scopes --non-interactive
+        run: forge install --upgrade -e production  --approve MAJOR_VERSION_RULE --site "$FORGE_SITE" --product jira --confirm-scopes
 
       - name: Install or upgrade production on Confluence
         if: steps.target.outputs.env == 'production' && env.FORGE_SITE != ''
-        run: forge install -e production --site "$FORGE_SITE" --product confluence --confirm-scopes --non-interactive
+        run: forge install --upgrade -e production  --approve MAJOR_VERSION_RULE --site "$FORGE_SITE" --product confluence --confirm-scopes

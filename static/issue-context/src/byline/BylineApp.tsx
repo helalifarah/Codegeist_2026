@@ -4,17 +4,18 @@ import SectionMessage from '@atlaskit/section-message';
 import Spinner from '@atlaskit/spinner';
 import { router, view } from '@forge/bridge';
 import { useCallback, useEffect, useState } from 'react';
-import type { NudgeResponse, PageDriftResponse } from '@shared/contract';
+import type { ImpactAssessment, NudgeResponse, PageDriftResponse } from '@shared/contract';
 import { buildCompareUrl } from '@shared/links';
-import { errorMessage, getPageDrift, nudgePageDrift } from '../api';
+import { errorMessage, getImpactAssessment, getPageDrift, nudgePageDrift } from '../api';
 
 interface ReadyState {
-  status: 'ready';
-  drift: PageDriftResponse;
-  siteUrl: string;
-  pending: boolean;
-  result: NudgeResponse | null;
-  actionError: string | null;
+    status: 'ready';
+    drift: PageDriftResponse;
+    impact: ImpactAssessment | null;
+    siteUrl: string;
+    pending: boolean;
+    result: NudgeResponse | null;
+    actionError: string | null;
 }
 
 type BylineState =
@@ -29,23 +30,28 @@ export function BylineApp() {
     void view.theme.enable();
   }, []);
 
-  const load = useCallback(async () => {
-    try {
-      const [drift, context] = await Promise.all([getPageDrift(), view.getContext()]);
-      setState({
-        status: 'ready',
-        drift,
-        siteUrl: context.siteUrl,
-        pending: false,
-        result: null,
-        actionError: null,
-      });
-    } catch (error) {
-      setState({ status: 'error', message: errorMessage(error) });
-    }
-  }, []);
+    const load = useCallback(async () => {
+        try {
+            const [drift, impact, context] = await Promise.all([
+                getPageDrift(),
+                getImpactAssessment(),
+                view.getContext(),
+            ]);
+            setState({
+                status: 'ready',
+                drift,
+                impact,
+                siteUrl: context.siteUrl,
+                pending: false,
+                result: null,
+                actionError: null,
+            });
+        } catch (error) {
+            setState({ status: 'error', message: errorMessage(error) });
+        }
+    }, []);
 
-  useEffect(() => {
+    useEffect(() => {
     void load();
   }, [load]);
 
@@ -254,7 +260,11 @@ export function BylineApp() {
               </SectionMessage>
             </div>
         )}
-        {/* Affected Work Cards */}
+          {/* Teamwork Graph Ecosystem Impact Box */}
+          {state.impact && state.impact.graphAvailable && (
+              <ImpactSummaryBox impact={state.impact} />
+          )}
+          {/* Affected Work Cards */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '12px' }}>
           {state.drift.affected.map((item) => {
             const comparison = compareUrl(state.siteUrl, item.pageId, item.pinnedVersion, item.currentVersion);
@@ -523,4 +533,85 @@ function formatDateTime(value: string): string {
   return Number.isNaN(timestamp.getTime())
       ? 'date unavailable'
       : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(timestamp);
+}
+function ImpactSummaryBox({ impact }: { impact: ImpactAssessment }) {
+    const uniqueTeams = Array.from(
+        new Map(impact.affectedTeams.map((team) => [team.teamId, team.teamName ?? 'Unnamed team'])).values(),
+    );
+    const uniqueContributors = Array.from(
+        new Map(
+            impact.affectedContributors.map((person) => [person.accountId, person.displayName ?? 'Contributor']),
+        ).values(),
+    );
+    const pullRequests = impact.impactedWork.flatMap((item) => item.pullRequests);
+    const otherArtifacts = impact.totalDevelopmentArtifacts - pullRequests.length;
+
+    return (
+        <div
+            style={{
+                marginTop: '8px',
+                padding: '7px 10px',
+                borderRadius: '6px',
+                background: 'var(--ds-background-information, rgba(29, 122, 252, 0.08))',
+                border: '1px solid var(--ds-border-information, rgba(29, 122, 252, 0.35))',
+                fontSize: '11.5px',
+                lineHeight: 1.35,
+            }}
+        >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
+        <span style={{ fontWeight: 600, color: 'var(--ds-text-information, #0C66E4)' }}>
+          Teamwork Graph Impact
+        </span>
+                <span style={{ color: 'var(--ds-text-subtle, #626F86)' }}>
+          {pullRequests.length} PR{pullRequests.length === 1 ? '' : 's'}
+                    {otherArtifacts > 0 ? ` · ${otherArtifacts} branch` : ''}
+                    {' · '}
+                    {uniqueTeams.length > 0 ? uniqueTeams.join(', ') : 'No team linked'}
+                    {uniqueContributors.length > 0 ? ` · ${uniqueContributors.join(', ')}` : ''}
+        </span>
+            </div>
+
+            {pullRequests.length > 0 && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '6px' }}>
+                    {pullRequests.map((pr) => (
+                        pr.url ? (
+                            <a
+                                key={pr.id}
+                                href={pr.url}
+                                onClick={(e) => {
+                                    e.preventDefault();
+                                    void router.open(pr.url!);
+                                }}
+                                style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '3px',
+                                    padding: '2px 6px',
+                                    borderRadius: '4px',
+                                    background: 'var(--ds-surface-raised, rgba(133, 144, 162, 0.14))',
+                                    color: 'var(--ds-link, #0C66E4)',
+                                    textDecoration: 'none',
+                                    fontWeight: 500,
+                                }}
+                            >
+                                <span>{pr.title ?? pr.name ?? 'Pull request'}</span>
+                                <span aria-hidden="true">↗</span>
+                            </a>
+                        ) : (
+                            <span
+                                key={pr.id}
+                                style={{
+                                    padding: '2px 6px',
+                                    borderRadius: '4px',
+                                    background: 'var(--ds-surface-raised, rgba(133, 144, 162, 0.14))',
+                                }}
+                            >
+                {pr.title ?? pr.name ?? 'Pull request'}
+              </span>
+                        )
+                    ))}
+                </div>
+            )}
+        </div>
+    );
 }

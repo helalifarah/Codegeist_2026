@@ -18,7 +18,9 @@ function siteIdFromUrl(siteUrl: string | undefined): string {
 export async function getImpactAssessment(request: ForgeRequest): Promise<ImpactAssessment> {
   const pageId = readContentId(request);
   const siteUrl = request.context?.siteUrl;
-  const siteId = siteIdFromUrl(siteUrl);
+  const siteId = typeof request.context?.cloudId === 'string' && request.context.cloudId.length > 0
+      ? request.context.cloudId
+      : siteIdFromUrl(siteUrl);
   const viewerAccountId = request.context?.accountId;
 
   // 1. SpecPin freshness truth (pins + acknowledgements, read-only).
