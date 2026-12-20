@@ -218,19 +218,24 @@ export class TeamworkGraphService {
 
         const operationName = 'specpin_devArtifacts';
         const query = `
-  query ${operationName}($id: ID!, $first: Int) {
-    jiraWorkItemDevelopmentArtifacts(id: $id, first: $first) {
-      edges {
-        node {
-          __typename
-          ... on Node {
-            id
-          }
-        }
-      }
-    }
-  }
-`;
+            query ${operationName}($id: ID!, $first: Int) {
+              jiraWorkItemDevelopmentArtifacts(id: $id, first: $first) {
+                edges {
+                  node {
+                    __typename
+                    ... on Node {
+                      id
+                    }
+                    ... on ExternalPullRequest {
+                      title
+                      url
+                      state
+                    }
+                  }
+                }
+              }
+            }
+            `;
 
         const payload = await this.executeQuery(
             'jiraWorkItemDevelopmentArtifacts',
