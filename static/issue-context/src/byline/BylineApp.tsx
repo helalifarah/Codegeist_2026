@@ -543,23 +543,53 @@ function formatDateTime(value: string): string {
       ? 'date unavailable'
       : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(timestamp);
 }
+function formatPrLabel(pr: {
+    title?: string | null;
+    name?: string | null;
+    state?: string | null;
+}): string {
+    const title = pr.title?.trim();
+    if (title) return title;
+
+    const name = pr.name?.trim();
+    if (name) return name;
+
+    const state = pr.state?.trim();
+    return state ? `PR · ${state}` : 'Pull request';
+}
+
 function ImpactSummaryBox({ impact }: { impact: ImpactAssessment }) {
-    const uniqueTeams = Array.from(
-        new Map(impact.affectedTeams.map((team) => [team.teamId, team.teamName ?? 'Unnamed team'])).values(),
-    );
-    const uniqueContributors = Array.from(
+    const teams = Array.from(
         new Map(
-            impact.affectedContributors.map((person) => [person.accountId, person.displayName ?? 'Contributor']),
+            impact.affectedTeams.map((team) => [team.teamId, team.teamName?.trim() || 'Unnamed team']),
         ).values(),
     );
+
+    const contributors = Array.from(
+        new Map(
+            impact.affectedContributors.map((person) => [
+                person.accountId,
+                person.displayName?.trim() || 'Contributor',
+            ]),
+        ).values(),
+    );
+
     const rawPullRequests = impact.impactedWork.flatMap((item) => item.pullRequests);
     const pullRequests = Array.from(
-        new Map(rawPullRequests.map((pr) => [pr.id || pr.url || `${pr.title ?? ''}`, pr])).values(),
+        new Map(
+            rawPullRequests.map((pr, index) => [
+                pr.id || pr.url || pr.title || `pr-${index}`,
+                pr,
+            ]),
+        ).values(),
     );
+
     const otherArtifacts = Math.max(0, impact.totalDevelopmentArtifacts - pullRequests.length);
-    {otherArtifacts > 0
-        ? ` · ${otherArtifacts} ${otherArtifacts === 1 ? 'artifact' : 'artifacts'}`
-        : ''}
+    const artifactSuffix =
+        otherArtifacts > 0
+            ? ` · ${otherArtifacts} ${otherArtifacts === 1 ? 'artifact' : 'artifacts'}`
+            : '';
+
     return (
         <div
             style={{
@@ -572,58 +602,73 @@ function ImpactSummaryBox({ impact }: { impact: ImpactAssessment }) {
                 lineHeight: 1.35,
             }}
         >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
+            <div
+                style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '6px',
+                    flexWrap: 'wrap',
+                }}
+            >
         <span style={{ fontWeight: 600, color: 'var(--ds-text-information, #0C66E4)' }}>
           Teamwork Graph Impact
         </span>
                 <span style={{ color: 'var(--ds-text-subtle, #626F86)' }}>
           {pullRequests.length} PR{pullRequests.length === 1 ? '' : 's'}
-                    {otherArtifacts > 0 ? ` · ${otherArtifacts} branch` : ''}
+                    {artifactSuffix}
                     {' · '}
-                    {uniqueTeams.length > 0 ? uniqueTeams.join(', ') : 'No team linked'}
-                    {uniqueContributors.length > 0 ? ` · ${uniqueContributors.join(', ')}` : ''}
+                    {teams.length > 0 ? teams.join(', ') : 'No team linked'}
+                    {contributors.length > 0 ? ` · ${contributors.join(', ')}` : ''}
         </span>
             </div>
 
             {pullRequests.length > 0 && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '6px' }}>
-                    {pullRequests.map((pr) => (
-                        pr.url ? (
-                            <a
-                                key={pr.id}
-                                href={pr.url}
-                                onClick={(e) => {
-                                    e.preventDefault();
-                                    void router.open(pr.url!);
-                                }}
-                                style={{
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: '3px',
-                                    padding: '2px 6px',
-                                    borderRadius: '4px',
-                                    background: 'var(--ds-surface-raised, rgba(133, 144, 162, 0.14))',
-                                    color: 'var(--ds-link, #0C66E4)',
-                                    textDecoration: 'none',
-                                    fontWeight: 500,
-                                }}
-                            >
-                                <span>{pr.title ?? pr.name ?? 'Pull request'}</span>
-                                <span aria-hidden="true">↗</span>
-                            </a>
-                        ) : (
+                    {pullRequests.map((pr, index) => {
+                        const label = formatPrLabel(pr);
+                        const key = pr.id || pr.url || `${label}-${index}`;
+
+                        if (pr.url) {
+                            return (
+                                <a
+                                    key={key}
+                                    href={pr.url}
+                                    onClick={(e) => {
+                                        e.preventDefault();
+                                        void router.open(pr.url!);
+                                    }}
+                                    style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '3px',
+                                        padding: '2px 6px',
+                                        borderRadius: '4px',
+                                        background: 'var(--ds-surface-raised, rgba(133, 144, 162, 0.14))',
+                                        color: 'var(--ds-link, #0C66E4)',
+                                        textDecoration: 'none',
+                                        fontWeight: 500,
+                                    }}
+                                >
+                                    <span>{label}</span>
+                                    <span aria-hidden="true">↗</span>
+                                </a>
+                            );
+                        }
+
+                        return (
                             <span
-                                key={pr.id}
+                                key={key}
                                 style={{
                                     padding: '2px 6px',
                                     borderRadius: '4px',
                                     background: 'var(--ds-surface-raised, rgba(133, 144, 162, 0.14))',
                                 }}
                             >
-                {pr.title ?? pr.name ?? 'Pull request'}
+                {label}
               </span>
-                        )
-                    ))}
+                        );
+                    })}
                 </div>
             )}
         </div>
