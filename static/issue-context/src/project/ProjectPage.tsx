@@ -34,7 +34,6 @@ type DriftFilter = 'all' | 'awaiting' | 'acknowledged';
 type OversightDimension = 'assignee' | 'specification';
 
 const PAGE_SIZE = 25;
-const POLL_INTERVAL_MS = 3_000;
 const LIVE_THRESHOLD_MS = 10_000;
 
 const SEGMENTS = [
@@ -124,11 +123,9 @@ export function ProjectPage() {
                 void load();
             }
         };
-        const interval = window.setInterval(refreshIfVisible, POLL_INTERVAL_MS);
         document.addEventListener('visibilitychange', refreshIfVisible);
         window.addEventListener('focus', refreshIfVisible);
         return () => {
-            window.clearInterval(interval);
             document.removeEventListener('visibilitychange', refreshIfVisible);
             window.removeEventListener('focus', refreshIfVisible);
         };
@@ -259,7 +256,7 @@ function Dashboard({ state, onRefresh }: { state: ReadyState; onRefresh: () => v
           <span
               className="specpin-sync-pill"
               data-tone={syncTone}
-              title={`Auto-syncs every ${POLL_INTERVAL_MS / 1000}s`}
+              title="Syncs on load, focus, or refresh"
           >
             <i className="specpin-sync-dot" aria-hidden="true" />
               {syncLabel}
