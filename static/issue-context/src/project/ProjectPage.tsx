@@ -85,6 +85,19 @@ export function ProjectPage() {
             : { status: 'loading' }));
         try {
             const [drift, context] = await Promise.all([getProjectDrift(), view.getContext()]);
+            const totalPrs = drift.rows.reduce((sum, row) => sum + (row.pullRequests?.length ?? 0), 0);
+            console.debug('[SpecPin ProjectPage] drift loaded', {
+                projectKey: drift.projectKey,
+                rowCount: drift.rows.length,
+                totalPrs,
+                rowsWithPrs: drift.rows
+                    .filter((row) => (row.pullRequests?.length ?? 0) > 0)
+                    .map((row) => ({
+                        issueKey: row.issueKey,
+                        prCount: row.pullRequests?.length ?? 0,
+                        titles: row.pullRequests?.map((pr) => pr.title ?? pr.id),
+                    })),
+            });
             setState({
                 status: 'ready',
                 drift,
@@ -686,7 +699,6 @@ function ReviewCard({
 
     const pullRequests = row.pullRequests ?? [];
     const prCount = pullRequests.length;
-    const firstPrUrl = pullRequests[0]?.url ?? null;
     const isHighDrift = !row.acknowledged && row.versionsBehind >= 5;
 
     return (
@@ -759,24 +771,23 @@ function ReviewCard({
                     ) : null}
 
                     {prCount > 0 ? (
-                        <a
-                            className="specpin-pr-chip"
-                            href={firstPrUrl ?? issueUrl}
-                            title={`Development: ${prCount === 1 ? 'Pull request open' : `${prCount} pull requests linked`}`}
-                            onClick={(event) => {
-                                event.preventDefault();
-                                void router.navigate(firstPrUrl ?? issueUrl);
-                            }}
-                        >
-                            <BranchIcon />
-                            <span>
-            {prCount === 1
-                ? pullRequests[0]?.state
-                    ? `PR · ${pullRequests[0].state}`
-                    : 'PR open'
-                : `${prCount} PRs`}
-        </span>
-                        </a>
+                        <div className="specpin-review-prs">
+                            {pullRequests.slice(0, 2).map((pr, index) => (
+                                <a
+                                    key={pr.id ?? `${row.issueId}-pr-${index}`}
+                                    className="specpin-pr-chip"
+                                    href={pr.url ?? issueUrl}
+                                    title={pr.title ?? pr.id}
+                                    onClick={(event) => openInProduct(event, pr.url ?? issueUrl)}
+                                >
+                                    <BranchIcon />
+                                    <span>{pr.title ? pr.title : pr.state ? `PR · ${pr.state}` : 'PR open'}</span>
+                                </a>
+                            ))}
+                            {prCount > 2 ? (
+                                <span className="specpin-pr-more">+{prCount - 2} more</span>
+                            ) : null}
+                        </div>
                     ) : null}
                 </div>
             </div>
