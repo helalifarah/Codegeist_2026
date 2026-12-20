@@ -153,6 +153,20 @@ export interface ProjectUnpinnedWork {
   statusName: string;
 }
 
+/** An Atlassian team associated with drifted work (derived from Teamwork Graph). */
+export interface ProjectTeamRef {
+  teamId: GraphObjectAri;
+  teamName: string | null;
+}
+
+/** A pull request summary attached to a drifted work item row. */
+export interface ProjectPullRequestRef {
+  id: string;
+  title?: string | null;
+  url?: string | null;
+  state?: string | null;
+}
+
 /** One stale specification on an in-progress work item. */
 export interface ProjectDriftRow {
   issueId: string;
@@ -171,7 +185,9 @@ export interface ProjectDriftRow {
   changedAt: string | null;
   acknowledged: boolean;
   acknowledgedAt: string | null;
+  /** Atlassian teams the assignee belongs to (optional Teamwork Graph enrichment). */
   teams?: ProjectTeamRef[];
+  /** Pull requests linked to the issue (optional Teamwork Graph enrichment). */
   pullRequests?: ProjectPullRequestRef[];
 }
 
@@ -185,6 +201,10 @@ export interface ProjectDriftResponse {
   truncated: boolean;
   unreadablePages: number;
   verificationUnavailablePages: number;
+  /** Deduplicated teams across drifted rows (optional Teamwork Graph enrichment). */
+  affectedTeams?: ProjectTeamRef[];
+  /** True only when at least one Teamwork Graph lookup succeeded (live or cached). */
+  graphAvailable?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -196,8 +216,10 @@ export interface ProjectDriftResponse {
 
 export type GraphObjectAri = string;
 
-/** A development artifact (PR, branch, commit, repository, build, deployment)
- *  linked to a work item via Teamwork Graph. `type` is normalized from __typename. */
+/**
+ * A development artifact (PR, branch, commit, repository, build, deployment)
+ * linked to a work item via Teamwork Graph. `type` is normalized from __typename.
+ */
 export interface DevelopmentArtifact {
   id: GraphObjectAri;
   type: 'pull-request' | 'branch' | 'commit' | 'repository' | 'build' | 'deployment';
@@ -205,6 +227,7 @@ export interface DevelopmentArtifact {
   name?: string | null;
   containerId?: GraphObjectAri | null; // e.g. repository id for a pull request
   url?: string | null;
+  state?: string | null;
   workItemAri: GraphObjectAri;
 }
 
@@ -226,6 +249,7 @@ export interface PageContributor {
   accountId: string;
   displayName: string | null;
   role?: 'author' | 'contributor' | 'viewer' | null;
+  source?: 'teamwork-graph' | 'confluence-versions';
 }
 
 /** Freshness truth for one work item, sourced from SpecPin KVS (pins / acks). */
@@ -278,53 +302,4 @@ export interface ImpactAssessment {
   totalPullRequests: number;
   recommendation: string;
   graphAvailable: boolean;
-}
-/** An Atlassian team associated with drifted work (derived from Teamwork Graph). */
-export interface ProjectTeamRef {
-  teamId: GraphObjectAri;
-  teamName: string | null;
-}
-
-/** One stale specification on an in-progress work item. */
-export interface ProjectDriftRow {
-  issueId: string;
-  issueKey: string;
-  summary: string;
-  assigneeName: string | null;
-  assigneeAccountId: string | null;
-  statusName: string;
-  pageId: string;
-  pageTitle: string;
-  pinnedVersion: number;
-  currentVersion: number;
-  versionsBehind: number;
-  comparisonUrl: string | null;
-  pinnedAt: string;
-  changedAt: string | null;
-  acknowledged: boolean;
-  acknowledgedAt: string | null;
-  /** Atlassian teams the assignee belongs to (optional Teamwork Graph enrichment). */
-  teams?: ProjectTeamRef[];
-}
-
-export interface ProjectDriftResponse {
-  projectKey: string;
-  rows: ProjectDriftRow[];
-  unpinned: ProjectUnpinnedWork[];
-  coverage: ProjectCoverage;
-  pages: ProjectPageShare[];
-  scannedIssues: number;
-  truncated: boolean;
-  unreadablePages: number;
-  verificationUnavailablePages: number;
-  /** Deduplicated teams across drifted rows (optional Teamwork Graph enrichment). */
-  affectedTeams?: ProjectTeamRef[];
-  /** True only when at least one Teamwork Graph lookup succeeded (live or cached). */
-  graphAvailable?: boolean;
-}
-export interface ProjectPullRequestRef {
-  id: string;
-  title?: string | null;
-  url?: string | null;
-  state?: string | null;
 }

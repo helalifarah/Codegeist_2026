@@ -55,26 +55,31 @@ export function BylineApp() {
     void load();
   }, [load]);
 
-  const onNudge = useCallback(async () => {
-    if (state.status !== 'ready' || state.pending) {
-      return;
-    }
-    setState((current) => (
-        current.status === 'ready' ? { ...current, pending: true, actionError: null, result: null } : current
-    ));
-    try {
-      const result = await nudgePageDrift();
-      setState((current) => (
-          current.status === 'ready' ? { ...current, pending: false, result } : current
-      ));
-    } catch (error) {
-      setState((current) => (
-          current.status === 'ready'
-              ? { ...current, pending: false, actionError: errorMessage(error) }
-              : { status: 'error', message: errorMessage(error) }
-      ));
-    }
-  }, [state]);
+    const onNudge = useCallback(async () => {
+        let shouldRun = false;
+        setState((current) => {
+            if (current.status !== 'ready' || current.pending) {
+                return current;
+            }
+            shouldRun = true;
+            return { ...current, pending: true, actionError: null, result: null };
+        });
+        if (!shouldRun) {
+            return;
+        }
+        try {
+            const result = await nudgePageDrift();
+            setState((current) => (
+                current.status === 'ready' ? { ...current, pending: false, result } : current
+            ));
+        } catch (error) {
+            setState((current) => (
+                current.status === 'ready'
+                    ? { ...current, pending: false, actionError: errorMessage(error) }
+                    : { status: 'error', message: errorMessage(error) }
+            ));
+        }
+    }, []);
 
   if (state.status === 'loading') {
     return (
@@ -261,9 +266,13 @@ export function BylineApp() {
             </div>
         )}
           {/* Teamwork Graph Ecosystem Impact Box */}
-          {state.impact && state.impact.graphAvailable && (
+          {state.impact && state.impact.graphAvailable ? (
               <ImpactSummaryBox impact={state.impact} />
-          )}
+          ) : affectedCount > 0 ? (
+              <p style={{ margin: '8px 0 0', fontSize: '11.5px', color: 'var(--ds-text-subtlest, #8590A2)' }}>
+                  Teamwork Graph context unavailable; version drift and review status above remain up to date.
+              </p>
+          ) : null}
           {/* Affected Work Cards */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '12px' }}>
           {state.drift.affected.map((item) => {
@@ -543,9 +552,14 @@ function ImpactSummaryBox({ impact }: { impact: ImpactAssessment }) {
             impact.affectedContributors.map((person) => [person.accountId, person.displayName ?? 'Contributor']),
         ).values(),
     );
-    const pullRequests = impact.impactedWork.flatMap((item) => item.pullRequests);
-    const otherArtifacts = impact.totalDevelopmentArtifacts - pullRequests.length;
-
+    const rawPullRequests = impact.impactedWork.flatMap((item) => item.pullRequests);
+    const pullRequests = Array.from(
+        new Map(rawPullRequests.map((pr) => [pr.id || pr.url || `${pr.title ?? ''}`, pr])).values(),
+    );
+    const otherArtifacts = Math.max(0, impact.totalDevelopmentArtifacts - pullRequests.length);
+    {otherArtifacts > 0
+        ? ` · ${otherArtifacts} ${otherArtifacts === 1 ? 'artifact' : 'artifacts'}`
+        : ''}
     return (
         <div
             style={{
