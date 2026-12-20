@@ -1,11 +1,10 @@
-import type { ProjectDriftResponse, ProjectTeamRef } from '../../shared/contract';
+import type { ProjectDriftResponse, ProjectTeamRef, ProjectPullRequestRef} from '../../shared/contract';
 import { buildProjectDrift, type ProjectPageRead } from '../../shared/project-drift';
 import { STARTED_STATUS_CATEGORY } from '../../shared/verdict';
 import { fetchPageVersion } from '../confluence/client';
 import { searchStartedIssues } from '../jira/client';
 import { listPinsForIssue, readAcknowledgement, writePageIndex } from '../storage/pin-store';
 import { TeamworkGraphService } from './teamwork-graph-service';
-
 const ISSUE_BATCH = 8;
 const PAGE_BATCH = 5;
 const TEAM_BATCH = 5;
@@ -18,6 +17,12 @@ interface CachedTeamEntry {
 }
 
 const teamCache = new Map<string, CachedTeamEntry>();
+
+interface CachedPrEntry {
+  pullRequests: ProjectPullRequestRef[];
+  expiresAt: number;
+}
+const prCache = new Map<string, CachedPrEntry>();
 
 export async function loadProjectDrift(
     projectKey: string,
@@ -53,6 +58,10 @@ export async function loadProjectDrift(
   const origin = siteOrigin(siteUrl);
   const drift = buildProjectDrift({ issues, pages, origin });
 
+  const tenantKey = cloudId || origin || 'default';
+  const viewerKey = viewerAccountId || 'anon';
+  const graph = new TeamworkGraphService(cloudId ?? '');
+
   // Enrich drifted rows with Atlassian teams via Teamwork Graph (cached per viewer + assignee).
   const assigneeIds = [...new Set(
       drift.rows
@@ -64,10 +73,6 @@ export async function loadProjectDrift(
   const teamsByAccount = new Map<string, ProjectTeamRef[]>();
 
   if (assigneeIds.length > 0) {
-    const tenantKey = cloudId || origin || 'default';
-    const viewerKey = viewerAccountId || 'anon';
-    const graph = new TeamworkGraphService(cloudId ?? '');
-
     await mapPool(assigneeIds, TEAM_BATCH, async (accountId) => {
       const cacheKey = `${tenantKey}|${viewerKey}|${accountId}`;
       const cached = readTeamCache(cacheKey);
@@ -90,9 +95,48 @@ export async function loadProjectDrift(
     });
   }
 
+  // Enrich drifted rows with pull requests via Teamwork Graph (requires cloudId for issue ARI).
+  const issueIds = [...new Set(
+      drift.rows
+          .map((row) => row.issueId)
+          .filter((id): id is string => typeof id === 'string' && id.length > 0),
+  )];
+  const prsByIssueId = new Map<string, ProjectPullRequestRef[]>();
+
+  if (cloudId && issueIds.length > 0) {
+    await mapPool(issueIds, TEAM_BATCH, async (issueId) => {
+      const cacheKey = `${tenantKey}|${issueId}`;
+      const cached = readPrCache(cacheKey);
+      if (cached) {
+        if (cached.length > 0) {
+          graphAvailable = true;
+        }
+        prsByIssueId.set(issueId, cached);
+        return;
+      }
+
+      const artifacts = await graph.getDevelopmentArtifacts(graph.workItemAri(issueId));
+      const prs: ProjectPullRequestRef[] = artifacts
+          .filter((artifact) => artifact.type === 'pull-request')
+          .map((artifact) => ({
+            id: artifact.id,
+            title: artifact.title ?? artifact.name ?? null,
+            url: artifact.url ?? null,
+            state: artifact.state ?? null,
+          }));
+
+      if (prs.length > 0) {
+        graphAvailable = true;
+        writePrCache(cacheKey, prs);
+      }
+      prsByIssueId.set(issueId, prs);
+    });
+  }
+
   const enrichedRows = drift.rows.map((row) => ({
     ...row,
     teams: row.assigneeAccountId ? (teamsByAccount.get(row.assigneeAccountId) ?? []) : [],
+    pullRequests: prsByIssueId.get(row.issueId) ?? row.pullRequests ?? [],
   }));
 
   const affectedTeamsMap = new Map<string, ProjectTeamRef>();
@@ -147,6 +191,37 @@ function writeTeamCache(key: string, teams: ProjectTeamRef[]): void {
     }
   }
   teamCache.set(key, { teams, expiresAt: now + TEAM_CACHE_TTL_MS });
+}
+const PR_CACHE_MAX_ENTRIES = 200;
+
+function readPrCache(key: string): ProjectPullRequestRef[] | null {
+  const entry = prCache.get(key);
+  if (!entry) {
+    return null;
+  }
+  if (Date.now() > entry.expiresAt) {
+    prCache.delete(key);
+    return null;
+  }
+  return entry.pullRequests;
+}
+
+function writePrCache(key: string, pullRequests: ProjectPullRequestRef[]): void {
+  const now = Date.now();
+  if (prCache.size >= PR_CACHE_MAX_ENTRIES) {
+    for (const [entryKey, entry] of prCache) {
+      if (now > entry.expiresAt) {
+        prCache.delete(entryKey);
+      }
+    }
+    if (prCache.size >= PR_CACHE_MAX_ENTRIES) {
+      const oldestKey = prCache.keys().next().value;
+      if (oldestKey !== undefined) {
+        prCache.delete(oldestKey);
+      }
+    }
+  }
+  prCache.set(key, { pullRequests, expiresAt: now + TEAM_CACHE_TTL_MS });
 }
 function siteOrigin(siteUrl: string | undefined): string | null {
   if (!siteUrl) {

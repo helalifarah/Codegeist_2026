@@ -13,6 +13,7 @@ export interface ProjectDriftSummaryItem {
     versionsBehind: number;
     acknowledged: boolean;
     compareUrl: string | null;
+    pullRequestCount: number;
 }
 
 export interface ProjectDriftSummaryUnpinnedItem {
@@ -65,6 +66,7 @@ function formatSummary(drift: ProjectDriftResponse): ProjectDriftSummaryResponse
         versionsBehind: row.versionsBehind,
         acknowledged: row.acknowledged,
         compareUrl: row.comparisonUrl,
+        pullRequestCount: row.pullRequests?.length ?? 0,
     });
 
     const unreviewedItems = drift.rows.filter((row) => !row.acknowledged).map(toItem);
