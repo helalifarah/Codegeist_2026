@@ -33,6 +33,7 @@ export interface ProjectDriftSummaryResponse {
     awaitingReviewCount: number;
     acknowledgedCount: number;
     noBaselineCount: number;
+    atRiskPrCount: number;
     affectedTeams?: string[];
     unreviewedItems: ProjectDriftSummaryItem[];
     acknowledgedItems: ProjectDriftSummaryItem[];
@@ -47,7 +48,17 @@ export async function getProjectDriftSummary(payload: unknown): Promise<ProjectD
 
     try {
         const drift = await loadProjectDrift(projectKey, siteUrl, accountId, cloudId);
-        return formatSummary(drift);
+        const summary = formatSummary(drift);
+
+        console.info(
+            'SpecPin project-drift-summary items:',
+            summary.unreviewedItems.map((item) => ({
+                issueKey: item.issueKey,
+                pullRequestCount: item.pullRequestCount,
+                acknowledged: item.acknowledged,
+            })),
+        );
+        return summary;
     } catch (error) {
         const message = error instanceof Error ? error.message : 'SpecPin could not check this project.';
         return errorSummary(projectKey, message);
@@ -71,6 +82,7 @@ function formatSummary(drift: ProjectDriftResponse): ProjectDriftSummaryResponse
 
     const unreviewedItems = drift.rows.filter((row) => !row.acknowledged).map(toItem);
     const acknowledgedItems = drift.rows.filter((row) => row.acknowledged).map(toItem);
+    const atRiskPrCount = unreviewedItems.reduce((sum, item) => sum + item.pullRequestCount, 0);
     const affectedTeams = Array.from(
         new Set(
             (drift.affectedTeams ?? [])
@@ -85,11 +97,15 @@ function formatSummary(drift: ProjectDriftResponse): ProjectDriftSummaryResponse
         assigneeName: item.assigneeName,
     }));
 
+    const prNote = atRiskPrCount > 0
+        ? ` (${atRiskPrCount} ${atRiskPrCount === 1 ? 'PR' : 'PRs'} at risk)`
+        : '';
+
     const summary = coverage.inProgress === 0
         ? `Project ${drift.projectKey} has no work items currently in progress.`
         : unreviewedItems.length === 0
             ? `All ${coverage.inProgress} in-progress work item(s) in ${drift.projectKey} match their linked specification or have been acknowledged.`
-            : `Project ${drift.projectKey} has ${unreviewedItems.length} specification update(s) awaiting human review across ${coverage.behind} behind work item(s) (${coverage.acknowledged} already acknowledged, ${coverage.noSpec} missing a baseline).`;
+            : `Project ${drift.projectKey} has ${unreviewedItems.length} specification update(s) awaiting human review across ${coverage.behind} behind work item(s)${prNote} (${coverage.acknowledged} already acknowledged, ${coverage.noSpec} missing a baseline).`;
 
     return {
         status: 'ok',
@@ -101,6 +117,7 @@ function formatSummary(drift: ProjectDriftResponse): ProjectDriftSummaryResponse
         awaitingReviewCount: coverage.awaitingReview,
         acknowledgedCount: coverage.acknowledged,
         noBaselineCount: coverage.noSpec,
+        atRiskPrCount,
         affectedTeams,
         unreviewedItems,
         acknowledgedItems,
@@ -119,6 +136,7 @@ function errorSummary(projectKey: string, summary: string): ProjectDriftSummaryR
         awaitingReviewCount: 0,
         acknowledgedCount: 0,
         noBaselineCount: 0,
+        atRiskPrCount: 0,
         affectedTeams: [],
         unreviewedItems: [],
         acknowledgedItems: [],
@@ -157,8 +175,8 @@ function readPayload(payload: unknown): {
 
     const siteUrl = typeof record.context?.siteUrl === 'string' ? record.context.siteUrl : undefined;
     const accountId = typeof record.context?.accountId === 'string' ? record.context.accountId : undefined;
-    const cloudId = typeof record.context?.cloudId === 'string' && record.context.cloudId.length > 0
-        ? record.context.cloudId
+    const cloudId = typeof record.context?.cloudId === 'string' && record.context.cloudId.trim().length > 0
+        ? record.context.cloudId.trim()
         : undefined;
 
     return { projectKey, siteUrl, accountId, cloudId };

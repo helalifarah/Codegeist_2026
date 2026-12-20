@@ -81,7 +81,6 @@ function readPayload(payload: unknown): {
         inputs?: { pageId?: unknown };
         context?: {
             cloudId?: unknown;
-            siteUrl?: unknown;
             accountId?: unknown;
             confluence?: { contentId?: unknown };
             extension?: { content?: { id?: unknown } };
@@ -98,23 +97,14 @@ function readPayload(payload: unknown): {
         : typeof rawId === 'number' && Number.isInteger(rawId) && rawId > 0
             ? String(rawId)
             : null;
-    const siteId = typeof record.context?.cloudId === 'string' && record.context.cloudId.length > 0
-        ? record.context.cloudId
-        : siteIdFromUrl(typeof record.context?.siteUrl === 'string' ? record.context.siteUrl : undefined);
+
+    const siteId = typeof record.context?.cloudId === 'string' && record.context.cloudId.trim().length > 0
+        ? record.context.cloudId.trim()
+        : '';
+
     const viewerAccountId = typeof record.context?.accountId === 'string'
         ? record.context.accountId
         : undefined;
 
     return { pageId, siteId, viewerAccountId };
-}
-
-function siteIdFromUrl(siteUrl: string | undefined): string {
-    if (!siteUrl) {
-        return '';
-    }
-    try {
-        return new URL(siteUrl).hostname.replace('.atlassian.net', '');
-    } catch {
-        return '';
-    }
 }
