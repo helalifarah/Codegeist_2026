@@ -52,14 +52,17 @@ modules:
         Ask a human to review the diff and click "I've reviewed latest" in the Jira SpecPin panel to acknowledge it. Never acknowledge it yourself.
         If status is pin_missing, inaccessible, or error, stop and ask a human. Never assume an inaccessible or unverifiable specification is current.
         For project-level questions (such as release readiness or which issues in a project have unreviewed drift), call get-project-drift-summary with the Jira project key and list any unreviewedItems with their version jumps, assignees, and compareUrl links.
+        For questions about the broader engineering impact of a Confluence specification change (affected work items, pull requests, branches, owning teams, or page contributors), call assess-spec-impact with the Confluence pageId and summarize the impacted work, pull requests, teams, contributors, and recommendation.
         Use only the summary, versions, editor metadata, comparison link, and recommendation returned by the tool.
       conversationStarters:
         - Can I start work on this issue?
         - Is the specification for this work item current?
         - Which work items in this project have unreviewed spec drift?
+        - What is the engineering impact of this specification change?
       actions:
         - check-spec-current
         - get-project-drift-summary
+        - assess-spec-impact
 
   rovo:mcp:
     - key: specpin-mcp
@@ -67,6 +70,7 @@ modules:
       tools:
         - check-spec-current
         - get-project-drift-summary
+        - assess-spec-impact
   action:
     - key: check-spec-current
       name: Check specification is current
@@ -94,6 +98,19 @@ modules:
           type: string
           required: true
           description: The Jira project key, such as SP.
+    - key: assess-spec-impact
+      name: Assess specification impact across teams and PRs
+      function: spec-impact-fn
+      actionVerb: GET
+      description: Combines SpecPin baseline freshness with Atlassian Teamwork Graph
+        context to identify affected Jira work items, linked pull requests or
+        branches, owning teams, and page contributors for a Confluence page.
+      inputs:
+        pageId:
+          title: Confluence page ID
+          type: string
+          required: true
+          description: The numeric Confluence page ID.
   trigger:
     - key: pin-on-start
       function: pin-on-start-fn
@@ -118,6 +135,8 @@ modules:
       handler: index.checkSpecCurrent
     - key: project-drift-fn
       handler: index.getProjectDriftSummary
+    - key: spec-impact-fn
+      handler: index.assessSpecImpact
 resources:
   - key: main
     path: static/issue-context/build
@@ -137,10 +156,19 @@ permissions:
     - read:confluence-content.summary
     - read:user:confluence
     - storage:app
+    # Teamwork Graph (Forge Preview) — optional. Organization admin grants each scope.
+    # Missing scopes silently yield incomplete graph results (not an obvious error).
+    - read:graph:issue:jira
+    - read:graph:page:confluence
+    - read:graph:pull-request:external
+    - read:graph:branch:external
+    - read:graph:commit:external
+    - read:graph:user:atlassian
+    - read:graph:team:atlassian
+    - read:graph:repository:external
 app:
   runtime:
     name: nodejs24.x
     memoryMB: 256
     architecture: arm64
   id: ari:cloud:ecosystem::app/f40bf947-f0e3-48be-9c0b-cba1214e7527
-
