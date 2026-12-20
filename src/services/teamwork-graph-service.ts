@@ -1,4 +1,4 @@
-import api from '@forge/api';
+import api, { route } from '@forge/api';
 import type {
     DevelopmentArtifact,
     GraphObjectAri,
@@ -29,11 +29,32 @@ interface TeamworkGraphClient {
     }>;
 }
 
+interface ConfluenceVersionsResponse {
+    results?: Array<{
+        number?: number;
+        authorId?: string;
+        by?: {
+            accountId?: string;
+            displayName?: string;
+            publicName?: string;
+        };
+    }>;
+}
+
 const OPERATION_NAME_REGEX = /^[a-z0-9]{3,}_[a-zA-Z0-9]{4,}$/;
+const CACHE_TTL_MS = 5 * 60 * 1000;
+
+interface CacheEntry<T> {
+    expiresAt: number;
+    value: T;
+}
 
 export class TeamworkGraphService {
     constructor(private readonly siteId: string) {}
     private successfulQueries = 0;
+    private readonly teamsCache = new Map<string, CacheEntry<{ teams: TeamMembership[]; ok: boolean }>>();
+    private readonly contributorsCache = new Map<string, CacheEntry<PageContributor[]>>();
+    private readonly artifactsCache = new Map<string, CacheEntry<DevelopmentArtifact[]>>();
 
     get hasGraphAccess(): boolean {
         return this.successfulQueries > 0;
@@ -47,6 +68,11 @@ export class TeamworkGraphService {
     async getTeamsForUserWithStatus(
         userAri: GraphObjectAri,
     ): Promise<{ teams: TeamMembership[]; ok: boolean }> {
+        const cached = this.getCached(this.teamsCache, userAri);
+        if (cached) {
+            return cached;
+        }
+
         const memberAccountId = userAri.includes(':user/') ? userAri.split(':user/')[1] : userAri;
         const operationName = 'specpin_userTeams';
         const query = `
@@ -70,6 +96,7 @@ export class TeamworkGraphService {
             operationName,
             query,
             { userId: userAri, first: 10 },
+            { countTowardsAccess: true },
         );
         if (!payload?.data) {
             return { teams: [], ok: false };
@@ -90,8 +117,12 @@ export class TeamworkGraphService {
                 results.push({ teamId: id, teamName, memberAccountId });
             }
         });
-        return { teams: results, ok: true };
+
+        const result = { teams: results, ok: true };
+        this.setCached(this.teamsCache, userAri, result);
+        return result;
     }
+
     pageAri(pageId: string): GraphObjectAri {
         return this.siteId ? `ari:cloud:confluence:${this.siteId}:page/${pageId}` : pageId;
     }
@@ -104,15 +135,264 @@ export class TeamworkGraphService {
         return `ari:cloud:identity::user/${accountId}`;
     }
 
-    async getContributorsForPage(_pageAri: GraphObjectAri): Promise<PageContributor[]> {
-        // Avoid __type introspection against requestTeamworkGraph (triggers 500s in preview).
-        // Replace this with a real Teamwork Graph query once you confirm the schema/scopes.
-        return [];
+    async getContributorsForPage(pageAri: GraphObjectAri): Promise<PageContributor[]> {
+        const cached = this.getCached(this.contributorsCache, pageAri);
+        if (cached) {
+            return cached;
+        }
+
+        const operationName = 'specpin_pageContributors';
+        const query = `
+  query ${operationName}($id: ID!, $first: Int) {
+    confluencePageContributors(id: $id, first: $first) {
+      edges {
+        node {
+          __typename
+          ... on AtlassianUser {
+            id
+            accountId
+            name
+          }
+        }
+      }
+    }
+  }
+`;
+
+        const payload = await this.executeQuery(
+            'confluencePageContributors',
+            operationName,
+            query,
+            { id: pageAri, first: 25 },
+            { countTowardsAccess: false },
+        );
+
+        const contributors: PageContributor[] = [];
+        const seen = new Set<string>();
+
+        if (payload?.data) {
+            walkGraphNodes(payload.data, (node) => {
+                const accountId =
+                    typeof node.accountId === 'string'
+                        ? node.accountId
+                        : typeof node.id === 'string' && node.id.includes(':user/')
+                            ? node.id.split(':user/')[1]
+                            : null;
+
+                if (!accountId || seen.has(accountId)) {
+                    return;
+                }
+                seen.add(accountId);
+
+                const displayName = typeof node.name === 'string' ? node.name : undefined;
+                contributors.push(
+                    this.toPageContributor({
+                        accountId,
+                        displayName,
+                        source: 'teamwork-graph',
+                    }),
+                );
+            });
+        }
+
+        if (contributors.length > 0) {
+            this.setCached(this.contributorsCache, pageAri, contributors);
+            return contributors;
+        }
+
+        const pageId = this.extractConfluencePageId(pageAri);
+        if (!pageId) {
+            return [];
+        }
+
+        const fallback = await this.getContributorsFromConfluenceVersions(pageId);
+        this.setCached(this.contributorsCache, pageAri, fallback);
+        return fallback;
     }
 
-    async getDevelopmentArtifacts(_workItemAri: GraphObjectAri): Promise<DevelopmentArtifact[]> {
-        // Same as above: avoid __type introspection against requestTeamworkGraph.
-        return [];
+    async getDevelopmentArtifacts(workItemAri: GraphObjectAri): Promise<DevelopmentArtifact[]> {
+        const cached = this.getCached(this.artifactsCache, workItemAri);
+        if (cached) {
+            return cached;
+        }
+
+        const operationName = 'specpin_devArtifacts';
+        const query = `
+  query ${operationName}($id: ID!, $first: Int) {
+    jiraWorkItemDevelopmentArtifacts(id: $id, first: $first) {
+      edges {
+        node {
+          __typename
+          ... on Node {
+            id
+          }
+        }
+      }
+    }
+  }
+`;
+
+        const payload = await this.executeQuery(
+            'jiraWorkItemDevelopmentArtifacts',
+            operationName,
+            query,
+            { id: workItemAri, first: 20 },
+            { countTowardsAccess: false },
+        );
+        if (!payload?.data) {
+            return [];
+        }
+
+        const artifacts: DevelopmentArtifact[] = [];
+        const seenIds = new Set<string>();
+
+        walkGraphNodes(payload.data, (node) => {
+            const id = typeof node.id === 'string' ? node.id : null;
+            if (!id || seenIds.has(id)) {
+                return;
+            }
+            const type = classifyArtifactType(id, node.__typename);
+            if (!type) {
+                return;
+            }
+            seenIds.add(id);
+
+            const title = typeof node.title === 'string'
+                ? node.title
+                : typeof node.name === 'string'
+                    ? node.name
+                    : id;
+            const url = typeof node.url === 'string' ? node.url : undefined;
+            const state = typeof node.state === 'string' ? node.state : undefined;
+
+            artifacts.push(
+                this.toDevelopmentArtifact({
+                    type,
+                    id,
+                    title,
+                    url,
+                    state,
+                    workItemAri,
+                }),
+                );
+        });
+        if (artifacts.length > 0) {
+            this.setCached(this.artifactsCache, workItemAri, artifacts);
+        }
+        return artifacts;
+    }
+    private extractConfluencePageId(pageAri: GraphObjectAri): string | null {
+        const match = pageAri.match(/:page\/([^/?#]+)$/);
+        if (match?.[1]) {
+            return match[1];
+        }
+        return /^\d+$/.test(pageAri) ? pageAri : null;
+    }
+
+    private async getContributorsFromConfluenceVersions(
+        pageId: string,
+    ): Promise<PageContributor[]> {
+        try {
+            const response = await api.asUser().requestConfluence(
+                route`/wiki/api/v2/pages/${pageId}/versions?limit=25`,
+            );
+            if (!response.ok) {
+                console.log(
+                    `SpecPin Confluence versions fallback for page ${pageId} returned HTTP ${response.status}`,
+                );
+                return [];
+            }
+
+            const body = (await response.json()) as ConfluenceVersionsResponse;
+            const results = Array.isArray(body?.results) ? body.results : [];
+            const contributors: PageContributor[] = [];
+            const seen = new Set<string>();
+
+            for (const version of results) {
+                const accountId =
+                    typeof version.authorId === 'string'
+                        ? version.authorId
+                        : typeof version.by?.accountId === 'string'
+                            ? version.by.accountId
+                            : null;
+                if (!accountId || seen.has(accountId)) {
+                    continue;
+                }
+                seen.add(accountId);
+
+                const displayName =
+                    typeof version.by?.displayName === 'string'
+                        ? version.by.displayName
+                        : typeof version.by?.publicName === 'string'
+                            ? version.by.publicName
+                            : undefined;
+
+                contributors.push(
+                    this.toPageContributor({
+                        accountId,
+                        displayName,
+                        source: 'confluence-versions',
+                    }),
+                );
+            }
+
+            return contributors;
+        } catch (error) {
+            console.log(
+                `SpecPin Confluence versions fallback skipped for page ${pageId}: ${error instanceof Error ? error.message : 'unknown'}`,
+            );
+            return [];
+        }
+    }
+
+    private toPageContributor(input: {
+        accountId: string;
+        displayName?: string;
+        source: 'teamwork-graph' | 'confluence-versions';
+    }): PageContributor {
+        return {
+            accountId: input.accountId,
+            displayName: input.displayName ?? null,
+            source: input.source,
+        };
+    }
+
+    private toDevelopmentArtifact(input: {
+        type: DevelopmentArtifact['type'];
+        id: string;
+        title: string;
+        url?: string;
+        state?: string;
+        workItemAri: GraphObjectAri;
+    }): DevelopmentArtifact {
+        return {
+            type: input.type,
+            id: input.id,
+            title: input.title,
+            name: input.title,
+            url: input.url ?? null,
+            state: input.state ?? null,
+            workItemAri: input.workItemAri,
+        };
+    }
+
+    private getCached<T>(cache: Map<string, CacheEntry<T>>, key: string): T | null {
+        const entry = cache.get(key);
+        if (!entry) {
+            return null;
+        }
+        if (Date.now() > entry.expiresAt) {
+            cache.delete(key);
+            return null;
+        }
+        return entry.value;
+    }
+
+    private setCached<T>(cache: Map<string, CacheEntry<T>>, key: string, value: T): void {
+        cache.set(key, {
+            expiresAt: Date.now() + CACHE_TTL_MS,
+            value,
+        });
     }
 
     private async executeQuery(
@@ -120,6 +400,7 @@ export class TeamworkGraphService {
         operationName: string,
         query: string,
         variables: Record<string, unknown>,
+        options: { countTowardsAccess?: boolean } = {},
     ): Promise<TeamworkGraphResponse | null> {
         if (!OPERATION_NAME_REGEX.test(operationName) || operationName.length > 100) {
             console.log(`SpecPin Teamwork Graph invalid operationName: ${operationName}`);
@@ -145,13 +426,18 @@ export class TeamworkGraphService {
                 console.log(
                     `SpecPin Teamwork Graph ${label} GraphQL errors (req=${requestId}): ${JSON.stringify(body.errors).slice(0, 300)}`,
                 );
-                return null;
+                // Keep partial data for optional enrichment queries so a single bad edge doesn't drop valid nodes.
+                if (!body?.data) {
+                    return null;
+                }
             }
 
             console.log(
                 `SpecPin Teamwork Graph ${label} ok (req=${requestId}): ${JSON.stringify(body?.data ?? {}).slice(0, 300)}`,
             );
-            this.successfulQueries += 1;
+            if (options.countTowardsAccess) {
+                this.successfulQueries += 1;
+            }
             return body;
         } catch (error) {
             console.log(

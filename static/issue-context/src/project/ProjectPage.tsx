@@ -176,12 +176,14 @@ function Dashboard({ state, onRefresh }: { state: ReadyState; onRefresh: () => v
             }
             const assigneeText = (row.assigneeName ?? 'unassigned').toLowerCase();
             const teamText = (row.teams ?? []).map((team) => team.teamName ?? '').join(' ').toLowerCase();
+            const prText = (row.pullRequests ?? []).map((pr) => pr.title ?? '').join(' ').toLowerCase();
             return (
                 row.issueKey.toLowerCase().includes(normalizedQuery)
                 || row.summary.toLowerCase().includes(normalizedQuery)
                 || row.pageTitle.toLowerCase().includes(normalizedQuery)
                 || assigneeText.includes(normalizedQuery)
                 || teamText.includes(normalizedQuery)
+                || prText.includes(normalizedQuery)
             );
         })
         .sort((a, b) => {
@@ -346,8 +348,7 @@ function Dashboard({ state, onRefresh }: { state: ReadyState; onRefresh: () => v
                                     setSearchQuery(e.target.value);
                                     setVisibleLimit(PAGE_SIZE);
                                 }}
-                                placeholder="Search issue key, spec title, or assignee…"
-                                aria-label="Filter affected work items"
+                                placeholder="Search issue key, spec title, assignee, team, or PR…"                                aria-label="Filter affected work items"
                             />
                         </label>
 
@@ -763,13 +764,18 @@ function ReviewCard({
                             href={firstPrUrl ?? issueUrl}
                             title={`Development: ${prCount === 1 ? 'Pull request open' : `${prCount} pull requests linked`}`}
                             onClick={(event) => {
-                                if (firstPrUrl) {
-                                    openInProduct(event, firstPrUrl);
-                                }
+                                event.preventDefault();
+                                void router.navigate(firstPrUrl ?? issueUrl);
                             }}
                         >
                             <BranchIcon />
-                            <span>{prCount === 1 ? 'PR open' : `${prCount} PRs`}</span>
+                            <span>
+            {prCount === 1
+                ? pullRequests[0]?.state
+                    ? `PR · ${pullRequests[0].state}`
+                    : 'PR open'
+                : `${prCount} PRs`}
+        </span>
                         </a>
                     ) : null}
                 </div>
@@ -1157,7 +1163,17 @@ function TeamImpactCard({
     const assignedCount = rows.filter((row) => Boolean(row.assigneeAccountId)).length;
     const unmappedCount = rows.filter((row) => (row.teams?.length ?? 0) === 0).length;
     const badgeTone = graphAvailable ? 'live' : 'idle';
+    const hasGraphEntities = rows.some(
+        (row) => (row.teams?.length ?? 0) > 0 || (row.pullRequests?.length ?? 0) > 0,
+    );
 
+    if (assignedCount === 0 && !hasGraphEntities) {
+        return (
+            <p className="specpin-empty">
+                No assigned drifted work items to map to teams yet.
+            </p>
+        );
+    }
     return (
         <aside className="specpin-panel" aria-label="Team impact via Teamwork Graph">
             <div className="specpin-panel-head">
