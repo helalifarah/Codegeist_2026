@@ -1163,17 +1163,7 @@ function TeamImpactCard({
     const assignedCount = rows.filter((row) => Boolean(row.assigneeAccountId)).length;
     const unmappedCount = rows.filter((row) => (row.teams?.length ?? 0) === 0).length;
     const badgeTone = graphAvailable ? 'live' : 'idle';
-    const hasGraphEntities = rows.some(
-        (row) => (row.teams?.length ?? 0) > 0 || (row.pullRequests?.length ?? 0) > 0,
-    );
 
-    if (assignedCount === 0 && !hasGraphEntities) {
-        return (
-            <p className="specpin-empty">
-                No assigned drifted work items to map to teams yet.
-            </p>
-        );
-    }
     return (
         <aside className="specpin-panel" aria-label="Team impact via Teamwork Graph">
             <div className="specpin-panel-head">
@@ -1183,18 +1173,15 @@ function TeamImpactCard({
                     Teamwork Graph
                 </span>
             </div>
-
-            {assignedCount === 0 ? (
-                <p className="specpin-empty">
-                    No assigned drifted work items to map to teams yet.
-                </p>
-            ) : !graphAvailable ? (
+            {!graphAvailable ? (
                 <p className="specpin-empty">
                     Team relationships are currently unavailable from Teamwork Graph. Spec drift status remains up to date.
                 </p>
             ) : items.length === 0 ? (
                 <p className="specpin-empty">
-                    No Atlassian teams are linked to assignees on drifted work yet.
+                    {assignedCount === 0
+                        ? 'No assigned drifted work items to map to teams yet.'
+                        : 'No Atlassian teams are linked to assignees on drifted work yet.'}
                 </p>
             ) : (
                 <>
