@@ -5,6 +5,7 @@ import type { IssueContext } from '../services/spec-context-service';
 export interface ForgeRequest {
   payload?: unknown;
   context?: {
+    cloudId?: string;
     accountId?: string;
     siteUrl?: string;
     extension?: {

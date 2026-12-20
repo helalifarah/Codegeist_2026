@@ -1,11 +1,13 @@
 import { invoke } from '@forge/bridge';
 import type {
   AcknowledgePayload,
+  ImpactAssessment,
   NudgeResponse,
   PageDriftResponse,
   ProjectDriftResponse,
   SpecContextResponse,
 } from '@shared/contract';
+
 
 function isSpecContext(value: unknown): value is SpecContextResponse {
   if (!value || typeof value !== 'object') {
@@ -75,6 +77,30 @@ export async function getPageDrift(): Promise<PageDriftResponse> {
     isPageDrift,
     'SpecPin returned an unexpected drift response.',
   );
+}
+
+function isImpactAssessment(value: unknown): value is ImpactAssessment {
+  if (!value || typeof value !== 'object') {
+    return false;
+  }
+  const record = value as Partial<ImpactAssessment>;
+  return typeof record.graphAvailable === 'boolean'
+      && typeof record.recommendation === 'string'
+      && Array.isArray(record.impactedWork)
+      && Array.isArray(record.affectedTeams)
+      && Array.isArray(record.affectedContributors);
+}
+
+export async function getImpactAssessment(): Promise<ImpactAssessment | null> {
+  try {
+    return readPayload(
+        await invoke<ImpactAssessment>('getImpactAssessment'),
+        isImpactAssessment,
+        'SpecPin returned an unexpected impact assessment.',
+    );
+  } catch {
+    return null;
+  }
 }
 
 function isProjectDrift(value: unknown): value is ProjectDriftResponse {
