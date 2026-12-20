@@ -54,6 +54,10 @@ modules:
         For project-level questions (such as release readiness or which issues in a project have unreviewed drift), call get-project-drift-summary with the Jira project key and list any unreviewedItems with their version jumps, assignees, and compareUrl links.
         For questions about the broader engineering impact of a Confluence specification change (affected work items, pull requests, branches, owning teams, or page contributors), call assess-spec-impact with the Confluence pageId and summarize the impacted work, pull requests, teams, contributors, and recommendation.
         Use only the summary, versions, editor metadata, comparison link, and recommendation returned by the tool.
+        If a user asks for engineering impact by spec name rather than a numeric pageId, call get-project-drift-summary or check-spec-current first if needed, and never guess a pageId.
+        Highlight any unreviewed item with versionsBehind >= 5 or no assignee as higher triage risk.
+        If truncated is true, note that results only cover the 50 most recently updated in-progress items.
+        When affectedTeams is non-empty, mention which teams have unreviewed drift.
       conversationStarters:
         - Can I start work on this issue?
         - Is the specification for this work item current?

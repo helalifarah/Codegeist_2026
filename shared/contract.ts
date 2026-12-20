@@ -171,6 +171,8 @@ export interface ProjectDriftRow {
   changedAt: string | null;
   acknowledged: boolean;
   acknowledgedAt: string | null;
+  teams?: ProjectTeamRef[];
+  pullRequests?: ProjectPullRequestRef[];
 }
 
 export interface ProjectDriftResponse {
@@ -277,4 +279,52 @@ export interface ImpactAssessment {
   recommendation: string;
   graphAvailable: boolean;
 }
+/** An Atlassian team associated with drifted work (derived from Teamwork Graph). */
+export interface ProjectTeamRef {
+  teamId: GraphObjectAri;
+  teamName: string | null;
+}
 
+/** One stale specification on an in-progress work item. */
+export interface ProjectDriftRow {
+  issueId: string;
+  issueKey: string;
+  summary: string;
+  assigneeName: string | null;
+  assigneeAccountId: string | null;
+  statusName: string;
+  pageId: string;
+  pageTitle: string;
+  pinnedVersion: number;
+  currentVersion: number;
+  versionsBehind: number;
+  comparisonUrl: string | null;
+  pinnedAt: string;
+  changedAt: string | null;
+  acknowledged: boolean;
+  acknowledgedAt: string | null;
+  /** Atlassian teams the assignee belongs to (optional Teamwork Graph enrichment). */
+  teams?: ProjectTeamRef[];
+}
+
+export interface ProjectDriftResponse {
+  projectKey: string;
+  rows: ProjectDriftRow[];
+  unpinned: ProjectUnpinnedWork[];
+  coverage: ProjectCoverage;
+  pages: ProjectPageShare[];
+  scannedIssues: number;
+  truncated: boolean;
+  unreadablePages: number;
+  verificationUnavailablePages: number;
+  /** Deduplicated teams across drifted rows (optional Teamwork Graph enrichment). */
+  affectedTeams?: ProjectTeamRef[];
+  /** True only when at least one Teamwork Graph lookup succeeded (live or cached). */
+  graphAvailable?: boolean;
+}
+export interface ProjectPullRequestRef {
+  id: string;
+  title?: string | null;
+  url?: string | null;
+  state?: string | null;
+}

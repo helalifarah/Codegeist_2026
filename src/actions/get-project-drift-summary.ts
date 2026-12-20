@@ -15,27 +15,37 @@ export interface ProjectDriftSummaryItem {
     compareUrl: string | null;
 }
 
+export interface ProjectDriftSummaryUnpinnedItem {
+    issueKey: string;
+    summary: string;
+    statusName: string;
+    assigneeName: string | null;
+}
+
 export interface ProjectDriftSummaryResponse {
     status: 'ok' | 'error';
     projectKey: string;
     summary: string;
+    truncated?: boolean;
     inProgressCount: number;
     behindCount: number;
     awaitingReviewCount: number;
     acknowledgedCount: number;
     noBaselineCount: number;
+    affectedTeams?: string[];
     unreviewedItems: ProjectDriftSummaryItem[];
     acknowledgedItems: ProjectDriftSummaryItem[];
+    unpinnedItems?: ProjectDriftSummaryUnpinnedItem[];
 }
 
 export async function getProjectDriftSummary(payload: unknown): Promise<ProjectDriftSummaryResponse> {
-    const { projectKey, siteUrl, accountId } = readPayload(payload);
+    const { projectKey, siteUrl, accountId, cloudId } = readPayload(payload);
     if (!projectKey) {
         return errorSummary('', 'Provide a valid Jira project key, such as SP.');
     }
 
     try {
-        const drift = await loadProjectDrift(projectKey, siteUrl, accountId);
+        const drift = await loadProjectDrift(projectKey, siteUrl, accountId, cloudId);
         return formatSummary(drift);
     } catch (error) {
         const message = error instanceof Error ? error.message : 'SpecPin could not check this project.';
@@ -59,6 +69,19 @@ function formatSummary(drift: ProjectDriftResponse): ProjectDriftSummaryResponse
 
     const unreviewedItems = drift.rows.filter((row) => !row.acknowledged).map(toItem);
     const acknowledgedItems = drift.rows.filter((row) => row.acknowledged).map(toItem);
+    const affectedTeams = Array.from(
+        new Set(
+            (drift.affectedTeams ?? [])
+                .map((team) => team.teamName?.trim())
+                .filter((name): name is string => Boolean(name)),
+        ),
+    );
+    const unpinnedItems: ProjectDriftSummaryUnpinnedItem[] = drift.unpinned.slice(0, 15).map((item) => ({
+        issueKey: item.issueKey,
+        summary: item.summary,
+        statusName: item.statusName,
+        assigneeName: item.assigneeName,
+    }));
 
     const summary = coverage.inProgress === 0
         ? `Project ${drift.projectKey} has no work items currently in progress.`
@@ -70,13 +93,16 @@ function formatSummary(drift: ProjectDriftResponse): ProjectDriftSummaryResponse
         status: 'ok',
         projectKey: drift.projectKey,
         summary,
+        truncated: drift.truncated,
         inProgressCount: coverage.inProgress,
         behindCount: coverage.behind,
         awaitingReviewCount: coverage.awaitingReview,
         acknowledgedCount: coverage.acknowledged,
         noBaselineCount: coverage.noSpec,
+        affectedTeams,
         unreviewedItems,
         acknowledgedItems,
+        unpinnedItems,
     };
 }
 
@@ -85,13 +111,16 @@ function errorSummary(projectKey: string, summary: string): ProjectDriftSummaryR
         status: 'error',
         projectKey,
         summary,
+        truncated: false,
         inProgressCount: 0,
         behindCount: 0,
         awaitingReviewCount: 0,
         acknowledgedCount: 0,
         noBaselineCount: 0,
+        affectedTeams: [],
         unreviewedItems: [],
         acknowledgedItems: [],
+        unpinnedItems: [],
     };
 }
 
@@ -99,14 +128,16 @@ function readPayload(payload: unknown): {
     projectKey: string | null;
     siteUrl: string | undefined;
     accountId: string | undefined;
+    cloudId: string | undefined;
 } {
     if (!payload || typeof payload !== 'object') {
-        return { projectKey: null, siteUrl: undefined, accountId: undefined };
+        return { projectKey: null, siteUrl: undefined, accountId: undefined, cloudId: undefined };
     }
     const record = payload as {
         projectKey?: unknown;
         inputs?: { projectKey?: unknown };
         context?: {
+            cloudId?: unknown;
             siteUrl?: unknown;
             accountId?: unknown;
             jira?: { projectKey?: unknown };
@@ -124,6 +155,9 @@ function readPayload(payload: unknown): {
 
     const siteUrl = typeof record.context?.siteUrl === 'string' ? record.context.siteUrl : undefined;
     const accountId = typeof record.context?.accountId === 'string' ? record.context.accountId : undefined;
+    const cloudId = typeof record.context?.cloudId === 'string' && record.context.cloudId.length > 0
+        ? record.context.cloudId
+        : undefined;
 
-    return { projectKey, siteUrl, accountId };
+    return { projectKey, siteUrl, accountId, cloudId };
 }

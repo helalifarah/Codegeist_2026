@@ -33,7 +33,65 @@ const OPERATION_NAME_REGEX = /^[a-z0-9]{3,}_[a-zA-Z0-9]{4,}$/;
 
 export class TeamworkGraphService {
     constructor(private readonly siteId: string) {}
+    private successfulQueries = 0;
 
+    get hasGraphAccess(): boolean {
+        return this.successfulQueries > 0;
+    }
+
+    async getTeamsForUser(userAri: GraphObjectAri): Promise<TeamMembership[]> {
+        const { teams } = await this.getTeamsForUserWithStatus(userAri);
+        return teams;
+    }
+
+    async getTeamsForUserWithStatus(
+        userAri: GraphObjectAri,
+    ): Promise<{ teams: TeamMembership[]; ok: boolean }> {
+        const memberAccountId = userAri.includes(':user/') ? userAri.split(':user/')[1] : userAri;
+        const operationName = 'specpin_userTeams';
+        const query = `
+    query ${operationName}($userId: ID!, $first: Int) {
+      atlassianUserInTeams(userId: $userId, first: $first) {
+        edges {
+          node {
+            __typename
+            ... on AtlassianTeam {
+              id
+              displayName
+            }
+          }
+        }
+      }
+    }
+  `;
+
+        const payload = await this.executeQuery(
+            'atlassianUserInTeams',
+            operationName,
+            query,
+            { userId: userAri, first: 10 },
+        );
+        if (!payload?.data) {
+            return { teams: [], ok: false };
+        }
+
+        const results: TeamMembership[] = [];
+        walkGraphNodes(payload.data, (node) => {
+            const id = typeof node.id === 'string' ? node.id : null;
+            if (!id || !id.includes(':team/')) {
+                return;
+            }
+            const teamName = typeof node.displayName === 'string'
+                ? node.displayName
+                : typeof node.name === 'string'
+                    ? node.name
+                    : null;
+            if (!results.some((item) => item.teamId === id)) {
+                results.push({ teamId: id, teamName, memberAccountId });
+            }
+        });
+        return { teams: results, ok: true };
+    }
     pageAri(pageId: string): GraphObjectAri {
         return this.siteId ? `ari:cloud:confluence:${this.siteId}:page/${pageId}` : pageId;
     }
@@ -55,53 +113,6 @@ export class TeamworkGraphService {
     async getDevelopmentArtifacts(_workItemAri: GraphObjectAri): Promise<DevelopmentArtifact[]> {
         // Same as above: avoid __type introspection against requestTeamworkGraph.
         return [];
-    }
-
-    async getTeamsForUser(userAri: GraphObjectAri): Promise<TeamMembership[]> {
-        const memberAccountId = userAri.includes(':user/') ? userAri.split(':user/')[1] : userAri;
-        const operationName = 'specpin_userTeams';
-        const query = `
-          query ${operationName}($userId: ID!, $first: Int) {
-            atlassianUserInTeams(userId: $userId, first: $first) {
-              edges {
-                node {
-                  __typename
-                  ... on AtlassianTeam {
-                    id
-                    displayName
-                  }
-                }
-              }
-            }
-          }
-        `;
-
-        const payload = await this.executeQuery(
-            'atlassianUserInTeams',
-            operationName,
-            query,
-            { userId: userAri, first: 10 },
-        );
-        if (!payload?.data) {
-            return [];
-        }
-
-        const results: TeamMembership[] = [];
-        walkGraphNodes(payload.data, (node) => {
-            const id = typeof node.id === 'string' ? node.id : null;
-            if (!id || !id.includes(':team/')) {
-                return;
-            }
-            const teamName = typeof node.displayName === 'string'
-                ? node.displayName
-                : typeof node.name === 'string'
-                    ? node.name
-                    : null;
-            if (!results.some((item) => item.teamId === id)) {
-                results.push({ teamId: id, teamName, memberAccountId });
-            }
-        });
-        return results;
     }
 
     private async executeQuery(
@@ -140,6 +151,7 @@ export class TeamworkGraphService {
             console.log(
                 `SpecPin Teamwork Graph ${label} ok (req=${requestId}): ${JSON.stringify(body?.data ?? {}).slice(0, 300)}`,
             );
+            this.successfulQueries += 1;
             return body;
         } catch (error) {
             console.log(
