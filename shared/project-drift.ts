@@ -173,6 +173,13 @@ export function buildProjectDrift(input: {
     }
     return left.pageTitle.localeCompare(right.pageTitle);
   });
+  const baselinedCount = coverage.synced + coverage.behind;
+  coverage.baselineCoveragePct = coverage.inProgress > 0
+      ? Math.round((baselinedCount / coverage.inProgress) * 100)
+      : null;
+  coverage.freshnessPct = baselinedCount > 0
+      ? Math.round((coverage.synced / baselinedCount) * 100)
+      : null;
   return {
     rows,
     unpinned,

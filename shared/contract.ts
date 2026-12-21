@@ -132,8 +132,11 @@ export interface ProjectCoverage {
   awaitingReview: number;
   noSpec: number;
   blocked: number;
+  /** Share of checked work items with a pinned baseline (0-100, or null when none checked). */
+  baselineCoveragePct?: number | null;
+  /** Share of baselined work items that are current with the spec (0-100, or null when none baselined). */
+  freshnessPct?: number | null;
 }
-
 /** How many in-progress work items share one Confluence page, and whether they still match it. */
 export interface ProjectPageShare {
   pageId: string;
