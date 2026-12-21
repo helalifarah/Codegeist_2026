@@ -56,32 +56,18 @@ export function BylineApp() {
   }, [load]);
 
     const onNudge = useCallback(async () => {
-        let shouldRun = false;
-        setState((current) => {
-            if (current.status !== 'ready' || current.pending) {
-                return current;
-            }
-            shouldRun = true;
-            return { ...current, pending: true, actionError: null, result: null };
-        });
-        if (!shouldRun) {
+        if (state.status !== 'ready' || state.pending) {
             return;
         }
 
-        const NUDGE_TIMEOUT_MS = 25_000;
-        let timer: ReturnType<typeof setTimeout> | undefined;
+        setState((current) => (
+            current.status === 'ready'
+                ? { ...current, pending: true, actionError: null, result: null }
+                : current
+        ));
 
         try {
-            const result = await Promise.race([
-                nudgePageDrift(),
-                new Promise<never>((_, reject) => {
-                    timer = setTimeout(
-                        () => reject(new Error('Notifying assignees timed out. Check Forge logs for partial results.')),
-                        NUDGE_TIMEOUT_MS,
-                    );
-                }),
-            ]);
-
+            const result = await nudgePageDrift();
             setState((current) => (
                 current.status === 'ready' ? { ...current, pending: false, result } : current
             ));
@@ -91,12 +77,8 @@ export function BylineApp() {
                     ? { ...current, pending: false, actionError: errorMessage(error) }
                     : { status: 'error', message: errorMessage(error) }
             ));
-        } finally {
-            if (timer) {
-                clearTimeout(timer);
-            }
         }
-    }, []);
+    }, [state]);
   if (state.status === 'loading') {
     return (
         <div

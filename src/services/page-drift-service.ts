@@ -2,9 +2,10 @@ import type { AffectedWorkItem, NudgeResponse, PageDriftResponse } from '../../s
 import { fetchPageDetails } from '../confluence/client';
 import { ProductRequestError, SpecPinError } from '../errors';
 import { findPinnedIssues, type BridgeIssue } from '../jira/bridge';
-import { fetchIssueBrief, notifyAccount } from '../jira/client';
+import { fetchIssueBrief, fetchRemoteLinks, notifyAccount } from '../jira/client';
 import { isUnfinishedTrackedStatus, normalizeStatusCategory } from '../../shared/verdict';
-import { claimNudge, listPinsForPage, readAcknowledgement, releaseNudgeClaim } from '../storage/pin-store';
+import { claimNudge, deletePin, listPinsForPage, readAcknowledgement, releaseNudgeClaim } from '../storage/pin-store';
+import { extractConfluencePages } from '../../shared/links';
 
 const MAX_AFFECTED = 20;
 
@@ -63,8 +64,27 @@ export async function loadPageDrift(pageId: string, viewerAccountId?: string): P
     }
   }
 
-  const behind = pinned.filter((issue) => current.version > issue.page.pinnedVersion);
-  console.log(`SpecPin byline page ${pageId} v${current.version} pinned=${pinned.length} behind=${behind.length} truncated=${indexScanTruncated}`);
+  const behindCandidates = pinned.filter((issue) => current.version > issue.page.pinnedVersion);
+
+  const verifiedBehind = await Promise.all(
+      behindCandidates.map(async (issue) => {
+        try {
+          const links = await fetchRemoteLinks(issue.issueKey, 'user');
+          const stillLinked = extractConfluencePages(links).some((page) => page.pageId === pageId);
+          if (!stillLinked) {
+            console.log(`SpecPin pruning unlinked pin ${issue.issueKey} from page ${pageId}`);
+            await deletePin(issue.issueId, pageId).catch(() => {});
+            return null;
+          }
+          return issue;
+        } catch {
+          return issue;
+        }
+      }),
+  );
+
+  const behind = verifiedBehind.filter((issue): issue is BridgeIssue => issue !== null);
+  console.info(`SpecPin byline page ${pageId} v${current.version} pinned=${pinned.length} behind=${behind.length} truncated=${indexScanTruncated}`);
 
   const lookups = behind.map((issue) => {
     if (!isUnfinishedTrackedStatus(normalizeStatusCategory(issue.statusCategory))) {
@@ -120,7 +140,7 @@ export async function loadPageDrift(pageId: string, viewerAccountId?: string): P
 }
 
 export async function nudgeAffected(pageId: string): Promise<NudgeResponse> {
-  console.log(`SpecPin nudge requested for page ${pageId}`);
+  console.info(`SpecPin nudge requested for page ${pageId}`);
   const drift = await loadPageDrift(pageId);
   const notified: string[] = [];
   const skipped: string[] = [];
@@ -169,6 +189,6 @@ export async function nudgeAffected(pageId: string): Promise<NudgeResponse> {
       }),
   );
 
-  console.log(`SpecPin nudged ${notified.length} assignee(s) for page ${pageId} (failures=${failures.length})`);
+  console.info(`SpecPin nudged ${notified.length} assignee(s) for page ${pageId} (failures=${failures.length})`);
   return { notified, skipped, alreadyHandled, failures };
 }
