@@ -64,7 +64,7 @@ export async function loadPageDrift(pageId: string, viewerAccountId?: string): P
   }
 
   const behind = pinned.filter((issue) => current.version > issue.page.pinnedVersion);
-  console.log(`SpecPin byline page ${pageId} v${current.version} pinned=${pinned.length} behind=${behind.length} truncated=${indexScanTruncated}`);
+  console.info(`SpecPin byline page ${pageId} v${current.version} pinned=${pinned.length} behind=${behind.length} truncated=${indexScanTruncated}`);
 
   const lookups = behind.map((issue) => {
     if (!isUnfinishedTrackedStatus(normalizeStatusCategory(issue.statusCategory))) {
@@ -120,7 +120,7 @@ export async function loadPageDrift(pageId: string, viewerAccountId?: string): P
 }
 
 export async function nudgeAffected(pageId: string): Promise<NudgeResponse> {
-  console.log(`SpecPin nudge requested for page ${pageId}`);
+  console.info(`SpecPin nudge requested for page ${pageId}`);
   const drift = await loadPageDrift(pageId);
   const notified: string[] = [];
   const skipped: string[] = [];
@@ -169,6 +169,6 @@ export async function nudgeAffected(pageId: string): Promise<NudgeResponse> {
       }),
   );
 
-  console.log(`SpecPin nudged ${notified.length} assignee(s) for page ${pageId} (failures=${failures.length})`);
+  console.info(`SpecPin nudged ${notified.length} assignee(s) for page ${pageId} (failures=${failures.length})`);
   return { notified, skipped, alreadyHandled, failures };
 }
