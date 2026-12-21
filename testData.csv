@@ -1,0 +1,21 @@
+Summary,Issue Type,Status,Priority,Assignee
+Build closed-invoice CSV export API endpoint,Task,In Progress,High,Farah Helali
+Add UTF-8 BOM and row-limit validation to CSV exporter,Task,In Progress,High,Farah Helali
+Implement Stripe webhook exponential backoff worker,Task,In Progress,High,Farah Helali
+Configure dead-letter queue for failed billing webhooks,Task,In Progress,Medium,
+Add idempotency key deduplication middleware,Task,In Progress,Medium,Farah Helali
+Implement EU reverse-charge VAT calculation engine,Task,In Progress,High,Farah Helali
+Add multi-currency exchange rate snapshot service,Task,In Progress,Medium,Farah Helali
+Enforce Redis token-bucket rate limits on public API,Task,In Progress,High,Farah Helali
+Expose X-RateLimit-Remaining headers on gateway responses,Task,In Progress,Low,Farah Helali
+Create admin quota tier override screen,Task,In Progress,Medium,
+Build automated nightly invoice reconciliation job,Task,In Progress,Medium,Farah Helali
+Add PDF receipt branding customization settings,Task,In Progress,Low,
+Refactor legacy tax rounding helper functions,Task,In Progress,Low,Farah Helali
+Add webhook signature verification unit tests,Task,In Progress,Medium,Farah Helali
+Optimize billing ledger index queries,Task,In Progress,Medium,
+Implement customer billing portal SSO redirect,Task,To Do,Medium,Farah Helali
+Add Slack alerts for failed payout batches,Task,To Do,Low,
+Document webhook payload schema v2,Task,To Do,Low,Farah Helali
+Audit PCI compliance logs for card tokenization,Task,Done,High,Farah Helali
+Set up staging database seed script,Task,Done,Medium,Farah Helali

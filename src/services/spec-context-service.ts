@@ -15,7 +15,7 @@ import {
   writePageIndex,
   writeAcknowledgement,
   writePinIfMissing,
-  writePin,
+  writePin, deletePin, listPinsForIssue,
 } from '../storage/pin-store';
 
 export interface IssueContext {
@@ -35,8 +35,15 @@ export async function loadSpecContext(
   options: { pinMissing?: boolean; reconcileIndex?: boolean } = {},
 ): Promise<SpecContextResponse> {
   const pinMissing = options.pinMissing ?? true;
-  const reconcileIndex = options.reconcileIndex ?? true;
   const snapshot = await readWork(issue, 'user');
+  const linkedPageIds = new Set(snapshot.pages.map((page) => page.pageId));
+  const storedPins = await listPinsForIssue(issue.issueId);
+  await Promise.all(
+      storedPins
+          .filter((pin) => !linkedPageIds.has(pin.pageId))
+          .map((stalePin) => deletePin(issue.issueId, stalePin.pageId)),
+  );
+  const reconcileIndex = options.reconcileIndex ?? true;
   const specs = await Promise.all(snapshot.pages.map(async (page) => {
     const [existingPin, current] = await Promise.all([
       readPin(issue.issueId, page.pageId),
@@ -243,7 +250,6 @@ async function readWork(issue: IssueContext, auth: ProductAuth) {
     linkedPageCount: pages.length,
   };
 }
-
 function indexFor(issue: IssueContext, statusCategory: PageIndexRecord['statusCategory']): PageIndexRecord {
   return {
     issueId: issue.issueId,
