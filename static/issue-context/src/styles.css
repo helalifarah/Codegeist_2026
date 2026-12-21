@@ -1190,7 +1190,73 @@ body {
   font-weight: 600;
   color: var(--ds-text-accent-magenta, #9b2c73);
 }
+.specpin-team-dimensions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--ds-background-neutral, #f1f2f4);
+  font-size: 11.5px;
+  color: var(--ds-text-subtle, #44546f);
+}
 
+.specpin-team-dimensions strong {
+  color: var(--ds-text, #172b4d);
+  font-variant-numeric: tabular-nums;
+}
+
+.specpin-team-block {
+  border-radius: 8px;
+}
+
+.specpin-team-prs {
+  padding: 0 10px 8px;
+}
+
+.specpin-team-prs-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--ds-text-subtle, #44546f);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.specpin-team-prs-toggle:hover {
+  color: var(--ds-text, #172b4d);
+}
+
+.specpin-team-prs-list {
+  margin: 6px 0 0;
+  padding-left: 16px;
+  font-size: 11.5px;
+}
+
+.specpin-team-prs-list li + li {
+  margin-top: 4px;
+}
+
+.specpin-team-prs-list a {
+  color: var(--ds-link, #0c66e4);
+  text-decoration: none;
+}
+
+.specpin-team-prs-list a:hover {
+  text-decoration: underline;
+}
+
+.specpin-pr-meta {
+  display: block;
+  color: var(--ds-text-subtlest, #626f86);
+  font-size: 11px;
+}
 @media (max-width: 860px) {
   .specpin-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));

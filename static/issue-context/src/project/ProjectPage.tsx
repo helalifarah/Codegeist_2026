@@ -226,15 +226,20 @@ function Dashboard({ state, onRefresh }: { state: ReadyState; onRefresh: () => v
         setCollapsedPages((prev) => ({ ...prev, [pageId]: !prev[pageId] }));
     };
 
-    const openConfluencePage = (pageId: string) => {
+    function buildConfluencePageUrl(siteUrl: string, pageId: string): string | null {
         try {
-            const origin = new URL(state.siteUrl).origin;
-            void router.open(`${origin}/wiki/pages/viewpage.action?pageId=${encodeURIComponent(pageId)}`);
+            const origin = new URL(siteUrl).origin;
+            return `${origin}/wiki/pages/viewpage.action?pageId=${encodeURIComponent(pageId)}`;
         } catch {
-            // Ignore invalid siteUrl
+            return null;
+        }
+    }
+    const openConfluencePage = (pageId: string) => {
+        const url = buildConfluencePageUrl(state.siteUrl, pageId);
+        if (url) {
+            void router.open(url);
         }
     };
-
     return (
         <main className="specpin-project">
             <header className="specpin-toolbar">
@@ -369,6 +374,7 @@ function Dashboard({ state, onRefresh }: { state: ReadyState; onRefresh: () => v
                                 onClick={() => {
                                     setSelectedEntity(null);
                                     setSelectedTeamId(null);
+                                    setVisibleLimit(PAGE_SIZE);
                                 }}
                                 title="Clear selection filter"
                             >
@@ -402,7 +408,7 @@ function Dashboard({ state, onRefresh }: { state: ReadyState; onRefresh: () => v
                             const isCollapsed = Boolean(collapsedPages[group.page.pageId]);
                             const unreviewedCount = group.rows.filter((r) => !r.acknowledged).length;
                             const hasPending = unreviewedCount > 0;
-                            const pageUrl = `${state.siteUrl}/wiki/pages/viewpage.action?pageId=${encodeURIComponent(group.page.pageId)}`;
+                            const pageUrl = buildConfluencePageUrl(state.siteUrl, group.page.pageId) ?? '#';
 
                             return (
                                 <div className="specpin-group" key={group.page.pageId}>
@@ -515,10 +521,12 @@ function Dashboard({ state, onRefresh }: { state: ReadyState; onRefresh: () => v
                         onChangeDimension={(next) => {
                             setOversightBy(next);
                             setSelectedEntity(null);
+                            setVisibleLimit(PAGE_SIZE);
                         }}
                         onSelectEntity={(entity) => {
                             setSelectedTeamId(null);
                             setSelectedEntity((current) => (current === entity ? null : entity));
+                            setVisibleLimit(PAGE_SIZE);
                         }}
                     />
 
@@ -529,6 +537,7 @@ function Dashboard({ state, onRefresh }: { state: ReadyState; onRefresh: () => v
                         onSelectTeam={(teamId) => {
                             setSelectedEntity(null);
                             setSelectedTeamId((current) => (current === teamId ? null : teamId));
+                            setVisibleLimit(PAGE_SIZE);
                         }}
                     />
                 </div>
@@ -606,17 +615,29 @@ function Stat({ icon, value, label }: { icon: 'work' | 'synced' | 'behind' | 'cl
 function CoverageStrip({ coverage }: { coverage: ProjectCoverage }) {
     const segmentSum = SEGMENTS.reduce((sum, segment) => sum + coverage[segment.key], 0);
     const denom = segmentSum > 0 ? segmentSum : coverage.inProgress;
-    const eligible = coverage.synced + coverage.behind;
-    const syncPct = eligible > 0 ? Math.round((coverage.synced / eligible) * 100) : null;
+    const baselinedCount = Math.max(0, coverage.inProgress - coverage.noSpec);
+    const baselinePct = coverage.baselineCoveragePct
+        ?? (coverage.inProgress > 0 ? Math.round((baselinedCount / coverage.inProgress) * 100) : null);
+    const freshnessPct = coverage.freshnessPct
+        ?? (baselinedCount > 0 ? Math.round((coverage.synced / baselinedCount) * 100) : null);
 
     return (
-        <section className="specpin-strip" aria-label="Specification coverage">
+        <section className="specpin-strip" aria-label="Baseline coverage">
             <div className="specpin-strip-head">
                 <div className="specpin-strip-title">
-                    <strong>Spec sync coverage</strong>
-                    <span className={`specpin-pill ${syncPct === null ? 'specpin-pill-neutral' : 'specpin-pill-teal'}`}>
-            {syncPct === null ? 'No baselines yet' : `${syncPct}% of baselined`}
-          </span>
+                    <strong>Baseline coverage</strong>
+                    <span
+                        className={`specpin-pill ${baselinePct === null ? 'specpin-pill-neutral' : 'specpin-pill-teal'}`}
+                        title="Percentage of checked work items with a pinned Confluence baseline"
+                    >
+                        {baselinePct === null ? 'No baselines yet' : `${baselinePct}% baselined`}
+                    </span>
+                    <span
+                        className="specpin-pill specpin-pill-neutral"
+                        title="Share of baselined items still matching the latest spec"
+                    >
+                        {freshnessPct === null ? 'Freshness N/A' : `${freshnessPct}% fresh`}
+                    </span>
                 </div>
 
                 <ul className="specpin-legend">
@@ -649,7 +670,6 @@ function CoverageStrip({ coverage }: { coverage: ProjectCoverage }) {
         </section>
     );
 }
-
 function AssigneeAvatar({ name }: { name: string | null }) {
     if (!name) {
         return (
@@ -766,7 +786,9 @@ function ReviewCard({
                             <span>{detectedText}</span>
                         </>
                     ) : null}
-
+                    <span className="specpin-pill specpin-pill-neutral" title="Linked via SpecPin starting-version baseline">
+                        Direct · Spec pin
+                    </span>
                     {prCount > 0 ? (
                         <div className="specpin-review-prs">
                             {pullRequests.slice(0, 2).map((pr, index) => (
@@ -774,7 +796,7 @@ function ReviewCard({
                                     key={pr.id ?? `${row.issueId}-pr-${index}`}
                                     className="specpin-pr-chip"
                                     href={pr.url ?? issueUrl}
-                                    title={pr.title ?? pr.id}
+                                    title={`${pr.title ?? pr.id} (Related via Teamwork Graph)`}
                                     onClick={(event) => openInProduct(event, pr.url ?? issueUrl)}
                                 >
                                     <BranchIcon />
@@ -1113,6 +1135,7 @@ function formatDetected(value: string | null, locale: string): string | null {
     }
     return `Detected ${new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(timestamp)}`;
 }
+
 function TeamImpactCard({
                             rows,
                             graphAvailable,
@@ -1124,6 +1147,8 @@ function TeamImpactCard({
     selectedTeamId: string | null;
     onSelectTeam: (teamId: string) => void;
 }) {
+    const [expandedTeamIds, setExpandedTeamIds] = useState<Record<string, boolean>>({});
+
     const buckets = new Map<
         string,
         {
@@ -1133,11 +1158,12 @@ function TeamImpactCard({
             acknowledged: number;
             prCount: number;
             members: Set<string>;
+            prs: Map<string, { id: string; title: string; url: string | null; state: string | null; issueKeys: Set<string> }>;
         }
     >();
 
     for (const row of rows) {
-        const rowPrCount = row.pullRequests?.length ?? 0;
+        const rowPrs = row.pullRequests ?? [];
 
         for (const team of row.teams ?? []) {
             const current = buckets.get(team.teamId) ?? {
@@ -1147,8 +1173,9 @@ function TeamImpactCard({
                 acknowledged: 0,
                 prCount: 0,
                 members: new Set<string>(),
+                prs: new Map(),
             };
-            current.prCount += rowPrCount;
+
             if (row.acknowledged) {
                 current.acknowledged += 1;
             } else {
@@ -1157,6 +1184,24 @@ function TeamImpactCard({
             if (row.assigneeName) {
                 current.members.add(row.assigneeName);
             }
+
+            for (const pr of rowPrs) {
+                const key = pr.url ?? pr.id;
+                const existing = current.prs.get(key);
+                if (existing) {
+                    existing.issueKeys.add(row.issueKey);
+                } else {
+                    current.prs.set(key, {
+                        id: pr.id,
+                        title: pr.title?.trim() || pr.state || 'PR linked',
+                        url: pr.url ?? null,
+                        state: pr.state ?? null,
+                        issueKeys: new Set([row.issueKey]),
+                    });
+                }
+            }
+            current.prCount = current.prs.size;
+
             buckets.set(team.teamId, current);
         }
     }
@@ -1167,10 +1212,21 @@ function TeamImpactCard({
             || b.acknowledged - a.acknowledged
             || a.teamName.localeCompare(b.teamName),
     );
+    const affectedIssueCount = new Set(rows.map((row) => row.issueId)).size;
+    const uniquePrIds = new Set(
+        rows.flatMap((row) => (row.pullRequests ?? []).map((pr) => pr.url ?? pr.id)),
+    );
+    const awaitingAssigneesCount = new Set(
+        rows.filter((row) => !row.acknowledged).map((row) => row.assigneeAccountId ?? row.assigneeName ?? 'Unassigned'),
+    ).size;
     const maxTotal = items.reduce((max, item) => Math.max(max, item.awaiting + item.acknowledged), 0);
     const assignedCount = rows.filter((row) => Boolean(row.assigneeAccountId)).length;
     const unmappedCount = rows.filter((row) => (row.teams?.length ?? 0) === 0).length;
     const badgeTone = graphAvailable ? 'live' : 'idle';
+
+    const toggleTeamExpanded = (teamId: string) => {
+        setExpandedTeamIds((prev) => ({ ...prev, [teamId]: !prev[teamId] }));
+    };
 
     return (
         <aside className="specpin-panel" aria-label="Team impact via Teamwork Graph">
@@ -1193,8 +1249,14 @@ function TeamImpactCard({
                 </p>
             ) : (
                 <>
+                    <div className="specpin-team-dimensions">
+                        <span><strong>{affectedIssueCount}</strong> affected items</span>
+                        <span><strong>{items.length}</strong> teams</span>
+                        <span><strong>{uniquePrIds.size}</strong> linked PRs</span>
+                        <span><strong>{awaitingAssigneesCount}</strong> awaiting review</span>
+                    </div>
                     <p className="specpin-panel-note">
-                        {items.length} {items.length === 1 ? 'team is' : 'teams are'} affected by drifted specs. Click a team to filter.
+                        Direct: pinned Jira-to-Confluence drift · Related: teams &amp; PRs via Teamwork Graph.
                     </p>
 
                     <div className="specpin-oversight-list">
@@ -1202,53 +1264,94 @@ function TeamImpactCard({
                             const awaitingPct = maxTotal > 0 ? (item.awaiting / maxTotal) * 100 : 0;
                             const ackPct = maxTotal > 0 ? (item.acknowledged / maxTotal) * 100 : 0;
                             const isSelected = selectedTeamId === item.teamId;
+                            const isExpanded = Boolean(expandedTeamIds[item.teamId]);
+                            const teamPrs = Array.from(item.prs.values());
 
                             return (
-                                <button
-                                    key={item.teamId}
-                                    type="button"
-                                    className="specpin-oversight-row"
-                                    data-selected={String(isSelected)}
-                                    onClick={() => onSelectTeam(item.teamId)}
-                                    aria-pressed={isSelected}
-                                >
-                                    <div className="specpin-oversight-row-top">
-                                        <span className="specpin-oversight-label" title={item.teamName}>
-                                            <TeamIcon />
-                                            <span>{item.teamName}</span>
-                                        </span>
+                                <div key={item.teamId} className="specpin-team-block">
+                                    <button
+                                        type="button"
+                                        className="specpin-oversight-row"
+                                        data-selected={String(isSelected)}
+                                        onClick={() => onSelectTeam(item.teamId)}
+                                        aria-pressed={isSelected}
+                                    >
+                                        <div className="specpin-oversight-row-top">
+                                            <span className="specpin-oversight-label" title={item.teamName}>
+                                                <TeamIcon />
+                                                <span>{item.teamName}</span>
+                                            </span>
 
-                                        <span className="specpin-oversight-counts">
-                                            {item.awaiting > 0 ? (
-                                                <strong className="specpin-count-teal">{item.awaiting} awaiting</strong>
-                                            ) : null}
-                                            {item.awaiting > 0 && item.acknowledged > 0 ? ' · ' : ''}
-                                            {item.acknowledged > 0 ? (
-                                                <span className="specpin-count-green">{item.acknowledged} reviewed</span>
-                                            ) : null}
-                                        </span>
-                                    </div>
+                                            <span className="specpin-oversight-counts">
+                                                {item.awaiting > 0 ? (
+                                                    <strong className="specpin-count-teal">{item.awaiting} awaiting</strong>
+                                                ) : null}
+                                                {item.awaiting > 0 && item.acknowledged > 0 ? ' · ' : ''}
+                                                {item.acknowledged > 0 ? (
+                                                    <span className="specpin-count-green">{item.acknowledged} reviewed</span>
+                                                ) : null}
+                                            </span>
+                                        </div>
 
-                                    <div className="specpin-oversight-track" aria-hidden="true">
-                                        {awaitingPct > 0 ? <span className="specpin-bar-teal" style={{ width: `${awaitingPct}%` }} /> : null}
-                                        {ackPct > 0 ? <span className="specpin-bar-green" style={{ width: `${ackPct}%` }} /> : null}
-                                    </div>
+                                        <div className="specpin-oversight-track" aria-hidden="true">
+                                            {awaitingPct > 0 ? <span className="specpin-bar-teal" style={{ width: `${awaitingPct}%` }} /> : null}
+                                            {ackPct > 0 ? <span className="specpin-bar-green" style={{ width: `${ackPct}%` }} /> : null}
+                                        </div>
 
-                                    {item.members.size > 0 || item.prCount > 0 ? (
-                                        <span className="specpin-team-members">
-                                            {Array.from(item.members).slice(0, 2).join(', ')}
-                                            {item.members.size > 2 ? ` +${item.members.size - 2}` : ''}
-                                            {item.prCount > 0 ? (
-                                                <>
-                                                    {item.members.size > 0 ? ' · ' : ''}
-                                                    <span className="specpin-count-magenta">
-                                                        {item.prCount === 1 ? '1 PR at risk' : `${item.prCount} PRs at risk`}
-                                                    </span>
-                                                </>
+                                        {item.members.size > 0 || item.prCount > 0 ? (
+                                            <span className="specpin-team-members">
+                                                {Array.from(item.members).slice(0, 2).join(', ')}
+                                                {item.members.size > 2 ? ` +${item.members.size - 2}` : ''}
+                                                {item.prCount > 0 ? (
+                                                    <>
+                                                        {item.members.size > 0 ? ' · ' : ''}
+                                                        <span className="specpin-count-magenta">
+                                                            {item.prCount === 1 ? '1 related PR' : `${item.prCount} related PRs`}
+                                                        </span>
+                                                    </>
+                                                ) : null}
+                                            </span>
+                                        ) : null}
+                                    </button>
+
+                                    {teamPrs.length > 0 ? (
+                                        <div className="specpin-team-prs">
+                                            <button
+                                                type="button"
+                                                className="specpin-team-prs-toggle"
+                                                aria-expanded={isExpanded}
+                                                onClick={() => toggleTeamExpanded(item.teamId)}
+                                            >
+                                                <ChevronIcon collapsed={!isExpanded} />
+                                                <span>{isExpanded ? 'Hide PR details' : `Show PR details (${teamPrs.length})`}</span>
+                                            </button>
+
+                                            {isExpanded ? (
+                                                <ul className="specpin-team-prs-list">
+                                                    {teamPrs.map((pr) => (
+                                                        <li key={pr.url ?? pr.id}>
+                                                            {pr.url ? (
+                                                                <a
+                                                                    href={pr.url}
+                                                                    onClick={(event) => openInProduct(event, pr.url!)}
+                                                                >
+                                                                    {pr.title}
+                                                                </a>
+                                                            ) : (
+                                                                <span>{pr.title}</span>
+                                                            )}
+                                                            <span className="specpin-pr-meta">
+                                                                {Array.from(pr.issueKeys).join(', ')}
+                                                                {pr.state ? ` · ${pr.state}` : ''}
+                                                                {' · Related'}
+                                                            </span>
+                                                        </li>
+                                                    ))}
+                                                </ul>
                                             ) : null}
-                                        </span>
+                                        </div>
                                     ) : null}
-                                </button>
+                                </div>
                             );
                         })}
 

@@ -47,8 +47,8 @@ describe('project drift', () => {
     assert.equal(drift.coverage.behind, 1);
     assert.equal(drift.coverage.synced, 0);
     assert.deepEqual(
-      drift.pages.map((page) => [page.pageTitle, page.behind, page.synced]),
-      [['Closed-issue CSV spec', 1, 0], ['Current spec', 0, 1]],
+        drift.pages.map((page) => [page.pageTitle, page.behind, page.synced]),
+        [['Closed-issue CSV spec', 1, 0], ['Current spec', 0, 1]],
     );
   });
 
@@ -65,76 +65,75 @@ describe('project drift', () => {
       ],
     });
 
-    it('ignores acknowledgements for older versions and counts latest reviews', () => {
-      const changedAt = '2026-12-01T10:00:00.000Z';
-      const drift = buildProjectDrift({
-        origin: 'https://acme.atlassian.net',
-        issues: [{
-          ...issue([{ ...pin('10', 2, '2026-09-20T00:00:00.000Z'), latestSeenAt: changedAt }]),
-          acknowledgements: [{
-            issueId: '10001',
-            pageId: '10',
-            accountId: 'someone-else',
-            acknowledgedVersion: 3,
-            acknowledgedAt: changedAt,
-          }],
-        }],
-        pages: [{ pageId: '10', result: { ok: true, version: 4, title: 'Release spec' } }],
-      });
-
-      assert.equal(drift.rows.length, 1);
-      assert.equal(drift.rows[0]?.acknowledged, false);
-      assert.equal(drift.rows[0]?.changedAt, changedAt);
-      assert.equal(drift.coverage.awaitingReview, 1);
-      assert.equal(drift.coverage.acknowledged, 0);
-    });
-
-
-    it('counts the assigned human acknowledgement while preserving the original baseline', () => {
-      const changedAt = '2026-12-01T10:00:00.000Z';
-      const drift = buildProjectDrift({
-        origin: 'https://acme.atlassian.net',
-        issues: [{
-          ...issue([pin('10', 2, '2026-09-20T00:00:00.000Z')]),
-          acknowledgements: [{
-            issueId: '10001',
-            pageId: '10',
-            accountId: 'ada-account',
-            acknowledgedVersion: 4,
-            acknowledgedAt: changedAt,
-          }],
-        }],
-        pages: [{ pageId: '10', result: { ok: true, version: 4, title: 'Release spec' } }],
-      });
-
-      assert.equal(drift.rows[0]?.pinnedVersion, 2);
-      assert.equal(drift.rows[0]?.acknowledged, true);
-      assert.equal(drift.rows[0]?.acknowledgedAt, changedAt);
-      assert.equal(drift.coverage.awaitingReview, 0);
-      assert.equal(drift.coverage.acknowledged, 1);
-    });
-
-    it('separates inaccessible pages from verification errors', () => {
-      const drift = buildProjectDrift({
-        origin: null,
-        issues: [
-          issue([pin('10', 2, '2026-09-20T00:00:00.000Z')]),
-          { ...issue([pin('11', 2, '2026-09-20T00:00:00.000Z')]), id: '10002', key: 'SP-2' },
-        ],
-        pages: [
-          { pageId: '10', result: { ok: false, blocked: true, reason: 'Confluence denied access.' } },
-          { pageId: '11', result: { ok: false, reason: 'Confluence returned 503.' } },
-        ],
-      });
-
-      assert.equal(drift.unreadablePages, 1);
-      assert.equal(drift.verificationUnavailablePages, 1);
-      assert.equal(drift.coverage.blocked, 2);
-      assert.equal(drift.coverage.synced, 0);
-    });
-
     assert.deepEqual(drift.rows.map((row) => row.issueKey), ['SP-1', 'SP-2']);
     assert.equal(drift.rows[0]?.comparisonUrl, null);
+  });
+
+  it('ignores acknowledgements for older versions and counts latest reviews', () => {
+    const changedAt = '2026-12-01T10:00:00.000Z';
+    const drift = buildProjectDrift({
+      origin: 'https://acme.atlassian.net',
+      issues: [{
+        ...issue([{ ...pin('10', 2, '2026-09-20T00:00:00.000Z'), latestSeenAt: changedAt }]),
+        acknowledgements: [{
+          issueId: '10001',
+          pageId: '10',
+          accountId: 'someone-else',
+          acknowledgedVersion: 3,
+          acknowledgedAt: changedAt,
+        }],
+      }],
+      pages: [{ pageId: '10', result: { ok: true, version: 4, title: 'Release spec' } }],
+    });
+
+    assert.equal(drift.rows.length, 1);
+    assert.equal(drift.rows[0]?.acknowledged, false);
+    assert.equal(drift.rows[0]?.changedAt, changedAt);
+    assert.equal(drift.coverage.awaitingReview, 1);
+    assert.equal(drift.coverage.acknowledged, 0);
+  });
+
+  it('counts the assigned human acknowledgement while preserving the original baseline', () => {
+    const changedAt = '2026-12-01T10:00:00.000Z';
+    const drift = buildProjectDrift({
+      origin: 'https://acme.atlassian.net',
+      issues: [{
+        ...issue([pin('10', 2, '2026-09-20T00:00:00.000Z')]),
+        acknowledgements: [{
+          issueId: '10001',
+          pageId: '10',
+          accountId: 'ada-account',
+          acknowledgedVersion: 4,
+          acknowledgedAt: changedAt,
+        }],
+      }],
+      pages: [{ pageId: '10', result: { ok: true, version: 4, title: 'Release spec' } }],
+    });
+
+    assert.equal(drift.rows[0]?.pinnedVersion, 2);
+    assert.equal(drift.rows[0]?.acknowledged, true);
+    assert.equal(drift.rows[0]?.acknowledgedAt, changedAt);
+    assert.equal(drift.coverage.awaitingReview, 0);
+    assert.equal(drift.coverage.acknowledged, 1);
+  });
+
+  it('separates inaccessible pages from verification errors', () => {
+    const drift = buildProjectDrift({
+      origin: null,
+      issues: [
+        issue([pin('10', 2, '2026-09-20T00:00:00.000Z')]),
+        { ...issue([pin('11', 2, '2026-09-20T00:00:00.000Z')]), id: '10002', key: 'SP-2' },
+      ],
+      pages: [
+        { pageId: '10', result: { ok: false, blocked: true, reason: 'Confluence denied access.' } },
+        { pageId: '11', result: { ok: false, reason: 'Confluence returned 503.' } },
+      ],
+    });
+
+    assert.equal(drift.unreadablePages, 1);
+    assert.equal(drift.verificationUnavailablePages, 1);
+    assert.equal(drift.coverage.blocked, 2);
+    assert.equal(drift.coverage.synced, 0);
   });
 
   it('hides a page the user cannot read and counts it', () => {
@@ -182,6 +181,8 @@ describe('project drift', () => {
       awaitingReview: 0,
       noSpec: 1,
       blocked: 0,
+      baselineCoveragePct: 50,
+      freshnessPct: 100,
     });
     assert.equal(drift.pages[0]?.synced, 1);
     assert.equal(drift.unpinned.length, 1);
