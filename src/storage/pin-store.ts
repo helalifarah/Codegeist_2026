@@ -350,3 +350,17 @@ export async function listPinsForPage(
   console.log(`SpecPin byline page ${pageId} legacy index scan found ${pins.length} pin(s)`);
   return { pins, indexScanTruncated: false };
 }
+export async function deletePin(issueId: string, pageId: string): Promise<void> {
+  await Promise.all([
+    kvs.delete(pinKey(issueId, pageId)),
+    kvs.delete(pageIndexKey(pageId, issueId)),
+  ]);
+
+  for (const dirKey of [pagePinsKey(pageId), pagePinDirectoryKey(pageId)]) {
+    const current: unknown = await kvs.get(dirKey);
+    if (isPageDirectory(current) && current.issueIds.includes(issueId)) {
+      const nextIds = current.issueIds.filter((id) => id !== issueId);
+      await kvs.set(dirKey, { issueIds: nextIds });
+    }
+  }
+}

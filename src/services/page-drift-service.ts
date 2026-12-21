@@ -96,8 +96,8 @@ export async function loadPageDrift(pageId: string, viewerAccountId?: string): P
     return item;
   });
   const affected = lookups
-    .filter((item): item is AffectedWorkItem => item !== null)
-    .sort((left, right) => left.issueKey.localeCompare(right.issueKey));
+      .filter((item): item is AffectedWorkItem => item !== null)
+      .sort((left, right) => left.issueKey.localeCompare(right.issueKey));
   const visible = affected.slice(0, MAX_AFFECTED);
   const acknowledgedCount = affected.filter((item) => item.acknowledged).length;
 
@@ -150,7 +150,13 @@ export async function nudgeAffected(pageId: string): Promise<NudgeResponse> {
       await notifyAccount(item.issueKey, item.assigneeAccountId, message);
       notified.push(item.issueKey);
     } catch (error) {
-      if (error instanceof ProductRequestError && error.status >= 400 && error.status < 500 && error.status !== 408) {
+      const isProductErr = error instanceof ProductRequestError;
+      const status = isProductErr ? error.status : undefined;
+      const shouldRelease =
+          (status !== undefined && status >= 400 && status < 500 && status !== 408) ||
+          (error instanceof Error && error.name === 'AbortError');
+
+      if (shouldRelease) {
         await releaseNudgeClaim(pageId, item.issueId, item.currentVersion, item.assigneeAccountId);
       }
       failures.push({

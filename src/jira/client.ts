@@ -189,35 +189,46 @@ export async function fetchIssueBrief(issueIdOrKey: string, auth: ProductAuth = 
 }
 
 export async function notifyAccount(issueKey: string, accountId: string, message: string): Promise<void> {
-  const response = await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}/comment`, {
-    method: 'POST',
-    headers: {
-      Accept: 'application/json',
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      body: {
-        type: 'doc',
-        version: 1,
-        content: [
-          {
-            type: 'paragraph',
-            content: [
-              { type: 'mention', attrs: { id: accountId } },
-              { type: 'text', text: ` ${message}` },
-            ],
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10_000);
+
+  try {
+    const response = await api.asApp().requestJira(
+        route`/rest/api/3/issue/${issueKey}/comment`,
+        {
+          method: 'POST',
+          signal: controller.signal,
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
           },
-        ],
-      },
-    }),
-  });
-  if (!response.ok) {
-    const detail = (await response.text()).slice(0, 300);
-    console.log(`SpecPin nudge comment on ${issueKey} failed ${response.status}: ${detail}`);
-    throw new ProductRequestError(
-      response.status,
-      'jira',
-      `Jira returned ${response.status} while notifying ${issueKey}.`,
+          body: JSON.stringify({
+            body: {
+              type: 'doc',
+              version: 1,
+              content: [
+                {
+                  type: 'paragraph',
+                  content: [
+                    { type: 'mention', attrs: { id: accountId } },
+                    { type: 'text', text: ` ${message}` },
+                  ],
+                },
+              ],
+            },
+          }),
+        },
     );
+    if (!response.ok) {
+      const detail = (await response.text()).slice(0, 300);
+      console.log(`SpecPin nudge comment on ${issueKey} failed ${response.status}: ${detail}`);
+      throw new ProductRequestError(
+          response.status,
+          'jira',
+          `Jira returned ${response.status} while notifying ${issueKey}.`,
+      );
+    }
+  } finally {
+    clearTimeout(timer);
   }
 }
