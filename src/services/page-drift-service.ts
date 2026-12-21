@@ -120,52 +120,55 @@ export async function loadPageDrift(pageId: string, viewerAccountId?: string): P
 }
 
 export async function nudgeAffected(pageId: string): Promise<NudgeResponse> {
+  console.log(`SpecPin nudge requested for page ${pageId}`);
   const drift = await loadPageDrift(pageId);
   const notified: string[] = [];
   const skipped: string[] = [];
   const alreadyHandled: string[] = [];
   const failures: NudgeResponse['failures'] = [];
 
-  for (const item of drift.affected) {
-    if (item.acknowledged) {
-      skipped.push(item.issueKey);
-      continue;
-    }
-    if (!item.assigneeAccountId) {
-      skipped.push(item.issueKey);
-      continue;
-    }
-    const claimed = await claimNudge(pageId, item.issueId, item.currentVersion, item.assigneeAccountId);
-    if (!claimed) {
-      alreadyHandled.push(item.issueKey);
-      continue;
-    }
-    const versionLabel = item.versionsBehind === 1 ? '1 version' : `${item.versionsBehind} versions`;
-    const message = [
-      `"${drift.pageTitle}" changed after ${item.issueKey} started.`,
-      `The work is still pinned to v${item.pinnedVersion}. The page is now v${item.currentVersion} (${versionLabel} behind).`,
-      'Open the work item and review the specification before continuing.',
-    ].join(' ');
-    try {
-      await notifyAccount(item.issueKey, item.assigneeAccountId, message);
-      notified.push(item.issueKey);
-    } catch (error) {
-      const isProductErr = error instanceof ProductRequestError;
-      const status = isProductErr ? error.status : undefined;
-      const shouldRelease =
-          (status !== undefined && status >= 400 && status < 500 && status !== 408) ||
-          (error instanceof Error && error.name === 'AbortError');
+  await Promise.all(
+      drift.affected.map(async (item) => {
+        if (item.acknowledged || !item.assigneeAccountId) {
+          skipped.push(item.issueKey);
+          return;
+        }
 
-      if (shouldRelease) {
-        await releaseNudgeClaim(pageId, item.issueId, item.currentVersion, item.assigneeAccountId);
-      }
-      failures.push({
-        issueKey: item.issueKey,
-        reason: error instanceof Error ? error.message : 'Jira did not send the notification.',
-      });
-    }
-  }
+        let claimed = false;
+        try {
+          claimed = await claimNudge(pageId, item.issueId, item.currentVersion, item.assigneeAccountId);
+          if (!claimed) {
+            alreadyHandled.push(item.issueKey);
+            return;
+          }
 
-  console.log(`SpecPin nudged ${notified.length} assignee(s) for page ${pageId}`);
+          const versionLabel = item.versionsBehind === 1 ? '1 version' : `${item.versionsBehind} versions`;
+          const message = [
+            `"${drift.pageTitle}" changed after ${item.issueKey} started.`,
+            `The work is still pinned to v${item.pinnedVersion}. The page is now v${item.currentVersion} (${versionLabel} behind).`,
+            'Open the work item and review the specification before continuing.',
+          ].join(' ');
+
+          await notifyAccount(item.issueKey, item.assigneeAccountId, message);
+          notified.push(item.issueKey);
+        } catch (error) {
+          const isProductErr = error instanceof ProductRequestError;
+          const status = isProductErr ? error.status : undefined;
+          const shouldRelease =
+              (status !== undefined && status >= 400 && status < 500 && status !== 408) ||
+              (error instanceof Error && error.name === 'AbortError');
+
+          if (claimed && shouldRelease) {
+            await releaseNudgeClaim(pageId, item.issueId, item.currentVersion, item.assigneeAccountId).catch(() => {});
+          }
+          failures.push({
+            issueKey: item.issueKey,
+            reason: error instanceof Error ? error.message : 'Jira did not send the notification.',
+          });
+        }
+      }),
+  );
+
+  console.log(`SpecPin nudged ${notified.length} assignee(s) for page ${pageId} (failures=${failures.length})`);
   return { notified, skipped, alreadyHandled, failures };
 }
