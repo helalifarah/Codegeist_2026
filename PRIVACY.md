@@ -24,11 +24,14 @@ Depending on the features used and the permissions granted during installation, 
 - Editor account identifiers and, where available, editor display names.
 
 ### Atlassian Teamwork Graph (optional)
+Depending on the permissions granted and available connected data, SpecPin may access:
+
 - Team and user relationships.
 - Confluence page contributor information.
-- Connected development artifacts, such as pull requests, where available.
+- Connected development artifacts, including pull requests, branches, commits, and repositories.
+- Related Jira work items and Confluence pages.
 
-Teamwork Graph enrichment depends on the relevant permissions, organization administrator consent, and connected data being available.
+Teamwork Graph enrichment depends on the relevant permissions, organization administrator consent where required, and the availability of connected data.
 
 ## 3. Data SpecPin stores
 SpecPin uses Forge Key-Value Storage (`storage:app`) and a Jira issue entity property (`specpin`) to maintain the information required for specification tracking. This includes:
@@ -50,6 +53,7 @@ SpecPin uses the information it accesses to:
 - Record per-user acknowledgements.
 - Provide project-level drift summaries.
 - Send targeted Jira comments when a user initiates a nudge action.
+- Enrich impact analysis with connected development context, including teams, contributors, repositories, branches, commits, and pull requests, where available through Teamwork Graph.
 
 SpecPin's Rovo agent and MCP actions (`check-spec-current`, `assess-spec-impact`, `get-project-drift-summary`) provide read-only access to specification status and impact information. They do not create baselines, acknowledge changes, or modify tracking records.
 
@@ -70,9 +74,14 @@ SpecPin currently does not implement automatic retention-based deletion or dedic
 Uninstalling the app stops its operation and access to the site's data. It should not be interpreted as a guarantee that all previously stored records are immediately erased.
 
 ## 7. Permissions and access control
-SpecPin requests Atlassian permissions needed for its Jira, Confluence, and Forge functionality. User-initiated reads use the invoking user's Atlassian context and are subject to their permissions. Background event triggers use the Forge app identity and the permissions granted to the app.
 
-Optional Teamwork Graph functionality requires additional scopes and may require organization administrator approval.
+SpecPin requests Atlassian permissions required for its Jira, Confluence, Forge Storage, and optional Teamwork Graph functionality.
+
+User-initiated reads use the invoking user's Atlassian context and are subject to their permissions. Background event triggers use the Forge app identity and the permissions granted to the app.
+
+Some permissions allow SpecPin to create Jira comments when a user initiates a nudge action. These comments are authored by the app.
+
+Optional Teamwork Graph functionality requires additional scopes and may require organization administrator approval. Access to connected development artifacts and organizational relationships depends on the permissions granted and the data available within the Atlassian organization.
 
 ## 8. Third-party services
 SpecPin does not use external analytics, advertising, or independently hosted backend services. Its core functionality relies on Atlassian Forge and Atlassian platform APIs.
