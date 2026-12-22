@@ -1,70 +1,82 @@
 # Privacy Policy — SpecPin
 
-**Effective Date:** December 20, 2026  
-**App:** SpecPin (Atlassian Forge)  
-**Platform:** Jira Cloud & Confluence Cloud
+**Last updated:** December 22, 2026  
+**App:** SpecPin  
+**Platform:** Atlassian Forge (Jira Cloud and Confluence Cloud)
 
-## 1. What SpecPin does
+## 1. Overview
+SpecPin helps software teams keep Jira work items aligned with their Confluence specifications. When work begins, it records the current specification version as a baseline. If the specification changes, SpecPin surfaces the difference and helps teams review potentially affected work.
 
-SpecPin is a specification-freshness guardrail for software teams. It connects a Jira work item to the Confluence specification it started from, records the specification's version as a baseline when work begins, and alerts teams when that specification changes — so nobody unknowingly works from outdated requirements.
+SpecPin operates within Atlassian Forge and uses Atlassian APIs and platform capabilities to provide its functionality.
 
-SpecPin surfaces freshness information in three places:
+## 2. Data SpecPin accesses
+Depending on the features used and the permissions granted during installation, SpecPin may access the following information:
 
-- **Jira issue context panel** — current vs. pinned version, version drift, a comparison link, and a per-user acknowledge action.
-- **Confluence page byline** — affected Jira work items, their contributors, and a targeted nudge action.
-- **Jira project drift dashboard** — project-level visibility into which in-progress work is behind its linked specification.
+### Jira Cloud
+- Issue IDs, keys, summaries, statuses, and status categories.
+- Assignees and project information.
+- Remote links to Confluence pages.
+- The SpecPin issue entity property.
+- In-progress issues used for project-level reporting.
 
-It also exposes a read-only freshness check through the Rovo agent and the Forge MCP tool (`check-spec-current`).
+### Confluence Cloud
+- Page IDs, titles, version numbers, version messages, and modification timestamps.
+- Editor account identifiers and, where available, editor display names.
 
-## 2. How it runs (Atlassian only)
+### Atlassian Teamwork Graph (optional)
+- Team and user relationships.
+- Confluence page contributor information.
+- Connected development artifacts, such as pull requests, where available.
 
-SpecPin is built 100% natively on Atlassian Forge (Node.js serverless runtime). All compute, API calls, and persistence run exclusively inside Atlassian's infrastructure:
+Teamwork Graph enrichment depends on the relevant permissions, organization administrator consent, and connected data being available.
 
-- **No external backend servers.** SpecPin declares no external egress URLs. Your Jira issues, Confluence pages, version metadata, and identifiers never leave Atlassian Cloud.
-- **No third-party analytics, tracking, or advertising.**
+## 3. Data SpecPin stores
+SpecPin uses Forge Key-Value Storage (`storage:app`) and a Jira issue entity property (`specpin`) to maintain the information required for specification tracking. This includes:
 
-## 3. Data SpecPin accesses
+- **Specification baselines:** Jira issue IDs, Confluence page IDs, pinned version numbers, timestamps, and pinning metadata.
+- **Latest observed versions:** The most recently observed Confluence version and related update metadata.
+- **Acknowledgements:** User identifiers, issue and page references, reviewed versions, and acknowledgement timestamps.
+- **Page-to-issue indexes:** References used to locate Jira work items affected by a Confluence update.
+- **Notification tracking:** Identifiers used to prevent duplicate nudge comments.
 
-When you use SpecPin, it reads the following through the Atlassian REST APIs, scoped by the permissions you grant at install:
+SpecPin does not store Confluence page bodies or Jira issue descriptions as part of its specification-tracking records.
 
-- **Jira:** issue status and category, assignee, summary, project, remote links to Confluence pages, issue search (in-progress work), the `specpin` issue entity property, and issue comments (only when SpecPin writes a nudge comment to an affected assignee).
-- **Confluence:** page version number, title, last editor account ID, last modified time, and version message; and editor display name via user-profile lookup.
-- **Forge Storage:** app-isolated key-value storage for your site.
+## 4. How SpecPin uses the data
+SpecPin uses the information it accesses to:
+- Record the specification version associated with a Jira issue when work begins.
+- Detect and display changes between the pinned version and the latest observed version.
+- Identify potentially affected Jira work items.
+- Display specification freshness and review status in Jira and Confluence.
+- Record per-user acknowledgements.
+- Provide project-level drift summaries.
+- Send targeted Jira comments when a user initiates a nudge action.
 
-Reads executed from the UI and resolvers run under the invoking user's context (`asUser()`) and respect your workspace permissions and ACLs. Background triggers (pin-on-start, page-updated) run under the app identity (`asApp()`) within Forge.
+SpecPin's Rovo agent and MCP actions (`check-spec-current`, `assess-spec-impact`, `get-project-drift-summary`) provide read-only access to specification status and impact information. They do not create baselines, acknowledge changes, or modify tracking records.
 
-## 4. Data SpecPin stores
+## 5. Data SpecPin does not collect
+SpecPin does not intentionally collect or store:
+- Confluence page body content, attachments, or page diffs.
+- Jira issue descriptions or the contents of existing comments.
+- Passwords, API tokens, or payment information.
+- Data for advertising or third-party analytics.
 
-SpecPin stores only minimal version metadata and identifiers inside your site's isolated Forge Key-Value Storage (`storage:app`) and a mirrored copy in a Jira issue entity property (`specpin`):
+When a user initiates a nudge, SpecPin creates a Jira comment as the app. This is an app-authored comment, not a comment posted as the user's personal account.
 
-- **Pin records:** issue ID/key, Confluence page ID, starting (pinned) version number, timestamps, who pinned it, and the reason (e.g., work started or linked late).
-- **Acknowledgements:** per user, per issue, per specification — the version reviewed and when. One person's review does not clear another's.
-- **Page-to-issue indexes:** so a Confluence page update can find affected Jira work items without a full scan.
-- **Nudge idempotency keys:** so the same notification is not sent repeatedly for the same page, issue, version, and recipient.
+## 6. Data storage and retention
+SpecPin runs on Atlassian Forge. Its application records are stored using Forge Key-Value Storage and Jira issue entity properties. SpecPin does not operate an independently hosted application backend or external database, and its Forge manifest does not declare external egress destinations.
 
-The Jira issue entity property mirrors pinned versions and acknowledgements so Confluence can discover pinned issues via JQL.
+SpecPin currently does not implement automatic retention-based deletion or dedicated cleanup of tracking records when an issue is resolved or a Confluence page is deleted. Consequently, some stored metadata may remain until the relevant app data is removed through supported Atlassian mechanisms.
 
-## 5. Data SpecPin does NOT store
+Uninstalling the app stops its operation and access to the site's data. It should not be interpreted as a guarantee that all previously stored records are immediately erased.
 
-- Confluence page bodies, attachments, or page text/diffs
-- Jira issue descriptions or existing comments (other than nudge comments SpecPin writes)
-- Passwords, API tokens, or personal payment details
-- Any data outside your Atlassian site
+## 7. Permissions and access control
+SpecPin requests Atlassian permissions needed for its Jira, Confluence, and Forge functionality. User-initiated reads use the invoking user's Atlassian context and are subject to their permissions. Background event triggers use the Forge app identity and the permissions granted to the app.
 
-## 6. Data retention & deletion
+Optional Teamwork Graph functionality requires additional scopes and may require organization administrator approval.
 
-All stored data lives within your Atlassian site's isolated Forge storage tenant.
+## 8. Third-party services
+SpecPin does not use external analytics, advertising, or independently hosted backend services. Its core functionality relies on Atlassian Forge and Atlassian platform APIs.
 
-- Uninstalling SpecPin removes the app's access immediately.
-- Site administrators can manage or clear app data through Atlassian Administration.
-- SpecPin does not maintain long-term logs of your issue or page content.
-
-## 7. Access control & permissions
-
-SpecPin requests only the scopes it needs to operate: read and write Jira work, read Confluence pages and summaries, read Confluence user profiles, and Forge app storage. It does not request scopes it does not use.
-
-The Rovo agent and MCP tool (`check-spec-current`) are strictly read-only: they never create pins, write acknowledgements, or modify indexes.
-
-## 8. Contact
-For privacy or support questions, please open an issue at:  
+## 9. Contact
+For privacy questions, support requests, or concerns about SpecPin, please open an issue in the project repository:  
 https://github.com/helalifarah/Codegeist_2026/issues
