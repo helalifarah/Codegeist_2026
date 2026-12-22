@@ -227,7 +227,7 @@ Follow the Forge prompts to grant the required permissions.
 
 For optional Teamwork Graph enrichment, enable the relevant optional scopes declared in the Forge manifest and obtain any required organization administrator consent.
 
-See [judges.md](judges.md) for a guided testing scenario.
+See [JUDGES.md](JUDGES.md) for a guided testing scenario.
 
 ---
 
@@ -249,7 +249,7 @@ It stores specification-related metadata and identifiers required for baseline t
 
 SpecPin does not use external analytics or advertising services.
 
-For more information about data access, processing, storage, and permissions, see the [Privacy Policy](privacy.md).
+For more information about data access, processing, storage, and permissions, see the [Privacy Policy](PRIVACY.md).
 
 ---
 
