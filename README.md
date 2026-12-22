@@ -93,29 +93,59 @@ SpecPin brings together several Atlassian platform capabilities:
 
 ## Architecture
 
-SpecPin is built entirely on Atlassian Forge. Its event-driven backend captures specification baselines and page updates, while shared drift-evaluation logic powers its Jira, Confluence, and Rovo/MCP experiences.
+SpecPin is built natively on Atlassian Forge. Its event-driven architecture captures specification baselines, tracks Confluence page updates, and evaluates specification drift through shared backend logic. The resulting context powers Jira, Confluence, and Rovo/MCP experiences.
 
 ```mermaid
 flowchart TD
-    A["Jira issue enters In Progress"] --> B["Forge issue trigger"]
-    B --> C["Capture Confluence version"]
-    C --> D["Forge Key-Value Storage"]
-    C --> E["Jira issue entity property"]
+    subgraph UI["1. Atlassian UI Surfaces"]
+        A["Jira Issue Context Panel"]
+        B["Confluence Content Byline"]
+        C["Jira Project Drift Dashboard"]
+    end
 
-    F["Confluence page updated"] --> G["Forge page trigger"]
-    G --> D
+    subgraph APP["2. Forge Runtime — TypeScript"]
+        D["Forge Event Triggers"]
+        E["Forge Resolvers"]
+        F["Shared Drift Evaluator"]
+        G["Rovo Agent & MCP Actions<br/>Read-only"]
+    end
 
-    D --> H["Shared drift evaluation"]
-    E --> H
+    subgraph EVENTS["Event Sources"]
+        H["Jira issue enters In Progress"]
+        I["Confluence page updated"]
+    end
 
-    H --> I["Jira issue panel"]
-    H --> J["Confluence byline"]
-    H --> K["Jira project dashboard"]
-    H --> L["Rovo agent and MCP actions"]
+    subgraph DATA["3. Storage & Platform APIs"]
+        J["Forge Key-Value Storage"]
+        K["Jira REST API"]
+        L["Confluence REST API"]
+        M["Jira Issue Entity Property"]
+        N["Atlassian Teamwork Graph<br/>Optional"]
+    end
 
-    M["Atlassian Teamwork Graph"] -.-> J
-    M -.-> K
-    M -.-> L
+    H --> D
+    I --> D
+    D --> K
+    D --> L
+    D --> J
+    D --> M
+
+    A <--> E
+    B <--> E
+    C <--> E
+    E <--> F
+
+    J <--> F
+    K <--> F
+    L <--> F
+    M <--> F
+
+    F --> G
+
+    N -.-> F
+    N -.-> B
+    N -.-> C
+    N -.-> G
 ```
 
 ### Technology Stack
